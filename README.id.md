@@ -1,6 +1,12 @@
-[English](README.md) | **Bahasa Indonesia**
+<p align="center">
+  <img src="assets/icon-256.png" alt="Luxline icon" width="128">
+</p>
 
-# Luxline
+<h1 align="center">Luxline</h1>
+
+<p align="center">
+  <a href="README.md">English</a> | <b>Bahasa Indonesia</b>
+</p>
 
 Browser web sederhana hasil proyek iseng, ditulis dengan Rust menggunakan GTK dan WebKitGTK (lewat `wry` dan `tao`).
 

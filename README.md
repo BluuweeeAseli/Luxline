@@ -1,6 +1,12 @@
-**English** | [Bahasa Indonesia](README.id.md)
+<p align="center">
+  <img src="assets/icon-256.png" alt="Luxline icon" width="128">
+</p>
 
-# Luxline
+<h1 align="center">Luxline</h1>
+
+<p align="center">
+  <b>English</b> | <a href="README.id.md">Bahasa Indonesia</a>
+</p>
 
 A simple hobby web browser written in Rust, built with GTK and WebKitGTK (via `wry` and `tao`).
 
