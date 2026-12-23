@@ -1,0 +1,32 @@
+[package]
+name = "luxline"
+version = "0.1.0"
+edition = "2024"
+description = "A lightweight web browser built with Rust, GTK, and WebKit"
+license = "MIT"
+
+[dependencies]
+gtk = "0.19"
+tao = "0.38"
+webkit2gtk = "=3.1.0"
+wry = "0.58"
+
+[package.metadata.deb]
+depends = "libc6, libgtk-3-0, libwebkit2gtk-4.1-0"
+copyright = "2026 bluuweee"
+assets = [
+  ["target/release/luxline", "usr/bin/", "755"],
+  ["assets/luxline.desktop", "usr/share/applications/", "644"],
+  ["assets/icon-32.png", "usr/share/icons/hicolor/32x32/apps/luxline.png", "644"],
+  ["assets/icon-48.png", "usr/share/icons/hicolor/48x48/apps/luxline.png", "644"],
+  ["assets/icon-256.png", "usr/share/icons/hicolor/256x256/apps/luxline.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+  { source = "target/release/luxline", dest = "/usr/bin/luxline", mode = "755" },
+  { source = "assets/luxline.desktop", dest = "/usr/share/applications/luxline.desktop", mode = "644" },
+  { source = "assets/icon-32.png", dest = "/usr/share/icons/hicolor/32x32/apps/luxline.png", mode = "644" },
+  { source = "assets/icon-48.png", dest = "/usr/share/icons/hicolor/48x48/apps/luxline.png", mode = "644" },
+  { source = "assets/icon-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/luxline.png", mode = "644" },
+]

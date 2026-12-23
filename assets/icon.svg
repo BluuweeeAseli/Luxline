@@ -1,0 +1,21 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="128" height="128" rx="25" fill="black"/>
+<rect width="128" height="128" rx="25" fill="#DEDEDE" fill-opacity="0.08"/>
+<path d="M67.8152 107.75H42.7L55.2576 86L67.8152 107.75Z" fill="white"/>
+<path d="M56.7 86L81.8152 86L69.2576 107.75L56.7 86Z" fill="#DEDEDE"/>
+<mask id="stroke0_0_1" fill="white">
+<path d="M95.8152 107.75H70.7L83.2576 86L95.8152 107.75Z"/>
+</mask>
+<path d="M95.8152 107.75H70.7L83.2576 86L95.8152 107.75Z" stroke-width="2" stroke="#A9A9A9" mask="url(#stroke0_0_1)"/>
+<path d="M33 69.4152L33 44.3L54.75 56.8576L33 69.4152Z" fill="#A9A9A9"/>
+<mask id="stroke1_0_1" fill="white">
+<path d="M33 41.1152L33 16L54.75 28.5576L33 41.1152Z"/>
+</mask>
+<path d="M33 41.1152L33 16L54.75 28.5576L33 41.1152Z" stroke-width="2" stroke="#717171" mask="url(#stroke1_0_1)"/>
+<mask id="stroke2_0_1" fill="white">
+<path d="M54.75 30L54.75 55.1152L33 42.5576L54.75 30Z"/>
+</mask>
+<path d="M54.75 30L54.75 55.1152L33 42.5576L54.75 30Z" stroke-width="2" stroke="#717171" mask="url(#stroke2_0_1)"/>
+<path d="M33 98.1152L33 73L54.75 85.5576L33 98.1152Z" fill="white"/>
+<path d="M54.75 58.6L54.75 83.7152L33 71.1576L54.75 58.6Z" fill="#DEDEDE"/>
+</svg>
