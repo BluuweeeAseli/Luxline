@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon-256.png" alt="Luxline icon" width="128">
+  <img src="assets/icon.png" alt="Luxline icon" width="128">
 </p>
 
 <h1 align="center">Luxline</h1>
