@@ -1,0 +1,112 @@
+use crate::assets;
+use gtk::{glib, prelude::*};
+use std::{
+    cell::{Cell, RefCell},
+    f64::consts::PI,
+    rc::Rc,
+    time::Duration,
+};
+use webkit2gtk::WebViewExt;
+
+#[derive(Clone)]
+pub(super) struct TabIcon {
+    pub(super) area: gtk::DrawingArea,
+    pixbuf: Rc<RefCell<Option<gtk::gdk_pixbuf::Pixbuf>>>, // None = draw the globe
+    loading: Rc<Cell<bool>>,
+    angle: Rc<Cell<f64>>,
+    ticking: Rc<Cell<bool>>, // true while the animation timer runs
+}
+
+fn globe(cr: &gtk::cairo::Context, radius: f64) {
+    cr.new_sub_path();
+    cr.arc(9.0, 9.0, radius, 0.0, 2.0 * PI);
+    cr.move_to(9.0 - radius, 9.0);
+    cr.line_to(9.0 + radius, 9.0);
+    let _ = cr.save();
+    cr.translate(9.0, 9.0);
+    cr.scale(0.45, 1.0);
+    cr.new_sub_path();
+    cr.arc(0.0, 0.0, radius, 0.0, 2.0 * PI);
+    let _ = cr.restore();
+    let _ = cr.stroke();
+}
+
+impl TabIcon {
+    pub(super) fn new() -> Self {
+        let icon = TabIcon {
+            area: gtk::DrawingArea::new(),
+            pixbuf: Rc::default(),
+            loading: Rc::default(),
+            angle: Rc::default(),
+            ticking: Rc::default(),
+        };
+        icon.area.set_size_request(18, 18);
+        icon.area.set_valign(gtk::Align::Center);
+
+        let (pixbuf, loading, angle) =
+            (icon.pixbuf.clone(), icon.loading.clone(), icon.angle.clone());
+        icon.area.connect_draw(move |area, cr| {
+            if let Some(pixbuf) = pixbuf.borrow().as_ref() {
+                cr.set_source_pixbuf(pixbuf, 1.0, 1.0);
+                let _ = cr.paint();
+                return glib::Propagation::Proceed;
+            }
+            let color = area.style_context().color(area.state_flags());
+            cr.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+            cr.set_line_width(1.1);
+            if loading.get() {
+                globe(cr, 4.5);
+                cr.set_source_rgb(0.23, 0.51, 0.96);
+                cr.set_line_width(1.8);
+                cr.arc(9.0, 9.0, 7.8, angle.get(), angle.get() + 1.4 * PI);
+                let _ = cr.stroke();
+            } else {
+                globe(cr, 6.5);
+            }
+            glib::Propagation::Proceed
+        });
+        icon
+    }
+
+    // Choose what to show from the current state of the page
+    pub(super) fn update(&self, engine: &webkit2gtk::WebView, dark: bool) {
+        let blank = engine.uri().is_none_or(|url| url == "about:blank");
+        let loading = !blank && engine.is_loading();
+        let pixbuf = if blank {
+            assets::tab_icon(dark)
+        } else if loading {
+            None
+        } else {
+            engine
+                .favicon()
+                .and_then(|surface| gtk::cairo::ImageSurface::try_from(surface).ok())
+                .and_then(|s| {
+                    gtk::gdk::pixbuf_get_from_surface(&s, 0, 0, s.width(), s.height())
+                })
+                .and_then(|p| p.scale_simple(16, 16, gtk::gdk_pixbuf::InterpType::Bilinear))
+        };
+        *self.pixbuf.borrow_mut() = pixbuf;
+        self.loading.set(loading);
+        if loading {
+            self.animate();
+        }
+        self.area.queue_draw();
+    }
+
+    fn animate(&self) {
+        if self.ticking.replace(true) {
+            return;
+        }
+        let icon = self.clone();
+        glib::timeout_add_local(Duration::from_millis(30), move || {
+            // Stop when loading is done or the tab has been closed
+            if !icon.loading.get() || !icon.area.is_realized() {
+                icon.ticking.set(false);
+                return glib::ControlFlow::Break;
+            }
+            icon.angle.set((icon.angle.get() + 0.2) % (2.0 * PI));
+            icon.area.queue_draw();
+            glib::ControlFlow::Continue
+        });
+    }
+}

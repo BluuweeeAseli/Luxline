@@ -1,0 +1,35 @@
+#titlebar { background: @titlebar_bg; border: none; box-shadow: none; min-height: 40px; padding: 0 8px; }
+.tab { border-radius: 8px; color: @muted_color; }
+.tab.pinned { border: 1px solid @border_color; }
+.tab.hover { background: @tab_hover; }
+.tab.active, .tab.active.hover { background: @active_bg; color: @text_color; }
+.tab button:hover, #new-tab:hover { background: @button_hover; }
+.tab button, #new-tab { background: none; border: none; box-shadow: none; color: @text_color;
+                        min-width: 22px; min-height: 22px; padding: 0; border-radius: 9999px; }
+#titlebar .tab button { min-width: 22px; min-height: 22px; padding: 0; margin: 0; border-radius: 9999px; }
+#toolbar entry { background: @entry_bg; color: @text_color; border: 2px solid transparent; box-shadow: none;
+                 border-radius: 10px; min-height: 26px; caret-color: @text_color; }
+#toolbar entry:focus { border-color: #3b82f6; }
+#tabs, #tabs viewport { background: none; border: none; box-shadow: none; }
+#toolbar { background: @toolbar_bg; padding: 4px 8px; border-bottom: 1px solid @border_color; }
+#toolbar button { background: none; border: none; box-shadow: none; color: @text_color;
+                  min-width: 28px; min-height: 28px; padding: 2px; border-radius: 8px; }
+#toolbar button:hover { background: @button_hover; }
+#toolbar button:disabled { color: @disabled_color; }
+#gear { background: transparent; border: none; box-shadow: none; color: #ffffff;
+        -gtk-icon-shadow: 0 0 3px rgba(0,0,0,0.8);
+        min-width: 32px; min-height: 32px; padding: 0; border-radius: 9999px; }
+#gear:hover { background: rgba(128,128,128,0.3); }
+#site-info { background: @toolbar_bg; color: @text_color; border: 1px solid @border_color; border-radius: 12px; }
+
+/* Icon on the left of the address bar */
+#toolbar entry image.left { padding: 3px; margin-right: 6px; border-radius: 6px; }
+#toolbar entry image.left:hover { background: alpha(@text_color, 0.12); }
+#toolbar entry.site-open image.left { background: alpha(@text_color, 0.22); }
+
+/* Clickable items in the site information popup */
+#site-info button, #site-info expander title {
+    padding: 6px 8px; border-radius: 8px;
+    background: alpha(@text_color, 0.06); border: 1px solid @border_color; }
+#site-info button:hover, #site-info expander title:hover { background: alpha(@text_color, 0.14); }
+#site-info button:active, #site-info expander title:active { background: alpha(@text_color, 0.22); }

@@ -1,0 +1,9 @@
+pub mod background_menu;
+pub mod search_menu;
+pub mod shortcuts;
+pub mod theme;
+pub mod titlebar;
+pub mod toolbar;
+pub mod widgets;
+pub mod site_info;
+pub mod main_menu;

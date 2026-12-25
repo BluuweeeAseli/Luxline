@@ -10,7 +10,7 @@ for s in 32 48 256; do
   install -Dm644 assets/icon-$s.png $A/usr/share/icons/hicolor/${s}x${s}/apps/luxline.png
 done
 
-tar --zstd -cf dist/luxline-0.1.0-x86_64.tar.zst -C $A usr
+tar --zstd -cf dist/luxline-0.2.0-x86_64.tar.zst -C $A usr
 
 cp assets/luxline.desktop $A/
 cp assets/icon-256.png $A/luxline.png

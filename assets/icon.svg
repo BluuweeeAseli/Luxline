@@ -1,6 +1,6 @@
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="128" height="128" rx="25" fill="black"/>
-<rect width="128" height="128" rx="25" fill="#DEDEDE" fill-opacity="0.08"/>
+<rect width="128" height="128" rx="29" fill="black"/>
+<rect width="128" height="128" rx="29" fill="#DEDEDE" fill-opacity="0.08"/>
 <path d="M67.8152 107.75H42.7L55.2576 86L67.8152 107.75Z" fill="white"/>
 <path d="M56.7 86L81.8152 86L69.2576 107.75L56.7 86Z" fill="#DEDEDE"/>
 <mask id="stroke0_0_1" fill="white">
