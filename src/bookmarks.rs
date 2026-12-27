@@ -1,4 +1,4 @@
-use crate::storage::data_file;
+use crate::storage::{data_file, lock, write};
 use std::{fs, io};
 
 fn load() -> String {
@@ -9,8 +9,13 @@ pub fn contains(url: &str) -> bool {
     load().lines().any(|line| line == url)
 }
 
+pub fn list() -> Vec<String> {
+    load().lines().map(String::from).collect()
+}
+
 // Add the address if it is new, remove it if it is already saved
 pub fn toggle(url: &str) -> io::Result<()> {
+    let _lock = lock();
     let content = load();
     let mut lines: Vec<&str> = content.lines().collect();
     if lines.contains(&url) {
@@ -19,9 +24,5 @@ pub fn toggle(url: &str) -> io::Result<()> {
         lines.push(url);
     }
     let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
-    fs::write(data_file("bookmarks.txt"), text)
-}
-
-pub fn list() -> Vec<String> {
-    load().lines().map(String::from).collect()
+    write(&data_file("bookmarks.txt"), text)
 }

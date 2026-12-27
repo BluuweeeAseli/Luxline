@@ -1,14 +1,16 @@
 use gtk::{gio, glib, prelude::*};
 use webkit2gtk::WebViewExt;
 
-pub fn show_icon(entry: &gtk::Entry, url: &str) {
-    let icon = if url.starts_with("https://") {
-        "channel-secure-symbolic"
+pub fn show_icon(entry: &gtk::Entry, url: &str, dark: bool) {
+    let position = gtk::EntryIconPosition::Primary;
+    if url.starts_with("luxline://") {
+        entry.set_icon_from_pixbuf(position, crate::assets::tab_icon(dark).as_ref());
+    } else if url.starts_with("https://") {
+        entry.set_icon_from_icon_name(position, Some("channel-secure-symbolic"));
     } else {
-        "channel-insecure-symbolic"
-    };
-    entry.set_icon_from_icon_name(gtk::EntryIconPosition::Primary, Some(icon));
-    entry.set_icon_tooltip_text(gtk::EntryIconPosition::Primary, Some("View site information"));
+        entry.set_icon_from_icon_name(position, Some("channel-insecure-symbolic"));
+    }
+    entry.set_icon_tooltip_text(position, Some("View site information"));
 }
 
 fn label(text: &str) -> gtk::Label {
@@ -73,6 +75,14 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
         "This is a local or internal page"
     };
 
+    let local = url.starts_with("luxline://");
+    let host = if local { "Luxline" } else { host };
+    let status = if local {
+        "You're viewing a secure Luxline page"
+    } else {
+        status
+    };
+
     let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
     content.set_border_width(12);
     content.set_size_request(280, -1);
@@ -87,7 +97,7 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
     popover.set_pointing_to(&entry.icon_area(gtk::EntryIconPosition::Primary));
     popover.set_position(gtk::PositionType::Bottom);
     popover.add(&content);
-    
+
     // Keep the lock icon highlighted while the popup is open
     entry.style_context().add_class("site-open");
     let owner = entry.clone();
@@ -97,7 +107,7 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
         // Free the popover after GTK has finished closing it
         glib::idle_add_local_once(move || unsafe { popover.destroy() });
     });
-    
+
     content.show_all();
     popover.popup();
 }

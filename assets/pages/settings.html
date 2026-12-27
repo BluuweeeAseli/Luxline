@@ -1,0 +1,149 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Settings</title>
+<style>
+:root{color-scheme:light dark;--line:#0002;--card:#0000000a;--hover:#0000000f;--menu:#fff}
+@media (prefers-color-scheme:dark){:root{--line:#ffffff1f;--card:#ffffff0a;--hover:#ffffff14;--menu:#2b2b2b}}
+body{display:flex;gap:32px;margin:0;padding:24px;font:14px system-ui}
+nav{width:170px;flex:none}
+nav a{display:block;padding:10px 14px;border-radius:8px;color:inherit;text-decoration:none}
+nav a:hover,nav a.on{background:var(--hover)}
+hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+main{flex:1;max-width:680px}
+.card{background:var(--card);border-radius:12px;padding:4px 16px}
+.row{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:56px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.row:last-child{border:0}
+small{display:block;opacity:.6}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;outline:none}
+button:hover,button:focus-visible{background:var(--hover)}
+input[type=checkbox]{appearance:none;flex:none;width:40px;height:22px;margin:0;border-radius:11px;background:#8886;position:relative;cursor:pointer;outline:none;transition:background .15s}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+input[type=checkbox]:checked{background:#3b82f6}
+input[type=checkbox]:checked::after{left:21px}
+input[type=checkbox]:focus-visible{box-shadow:0 0 0 2px var(--line)}
+.dd{position:relative;width:230px}
+.dd>button{display:flex;justify-content:space-between;width:100%}
+.dd>button::after{content:"▾";opacity:.6}
+.dd ul{position:absolute;z-index:1;top:calc(100% + 4px);left:0;right:0;margin:0;padding:4px;list-style:none;background:var(--menu);border:1px solid var(--line);border-radius:8px}
+.dd li button{width:100%;border:0;text-align:left}
+.dd li button.on{background:var(--hover)}
+[hidden]{display:none!important}
+#search{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;outline:none}
+</style></head><body>
+<nav>
+<h2>Settings</h2>
+<a href="#shields">Shields</a>
+<a href="#privacy">Privacy and Security</a>
+<hr>
+<a href="#downloads">Downloads</a>
+</nav>
+<main>
+<input id="search" type="search" placeholder="Search settings">
+<p id="none" hidden>No matching settings</p>
+<section id="shields">
+<h3>Shields</h3>
+<p>Defaults for all websites, unless changed in the Shields panel of a site.</p>
+<div class="card">
+<div class="row">Trackers &amp; ads blocking<div class="dd" data-select="mode"></div></div>
+<label class="row">Block scripts<input type="checkbox" data-key="scripts"></label>
+<label class="row">Block fingerprinting (basic)<input type="checkbox" data-key="fingerprint"></label>
+<div class="row">Cookies<div class="dd" data-select="cookies"></div></div>
+<a class="row" href="#filters"><span>Content filtering<small>Choose filter lists</small></span><span>›</span></a>
+</div>
+</section>
+<section id="privacy">
+<h3>Privacy and Security</h3>
+<div class="card">
+<a class="row" href="luxline://history"><span>Browsing history<small>View and delete visited pages</small></span><span>›</span></a>
+</div>
+</section>
+<section id="downloads">
+<h3>Downloads</h3>
+<div class="card">
+<div class="row"><span>Location<small id="dir"></small></span><button id="folder">Change</button></div>
+<label class="row">Ask where to save each file<input type="checkbox" data-key="ask_download"></label>
+</div>
+</section>
+<section id="filters">
+<h3><a href="#shields">←</a> Content filters</h3>
+<p>Enabling many lists can slow down browsing. New lists need a moment to load.</p>
+<div class="card" id="lists"></div>
+</section>
+</main>
+<script>
+if (top !== self) throw new Error("Settings cannot be framed");
+const data = __DATA__, $ = id => document.getElementById(id);
+const send = (...parts) => window.ipc.postMessage(["__TOKEN__", ...parts].join("\n"));
+const OPTIONS = {
+  mode: [["standard", "Standard"], ["aggressive", "Aggressive"], ["allow", "Allow all"]],
+  cookies: [["third", "Block third-party cookies"], ["none", "Block all cookies"], ["all", "Allow all cookies"]]
+};
+const make = (tag, parent, text = "") => {
+  const e = document.createElement(tag); e.textContent = text; parent.append(e); return e;
+};
+$("dir").textContent = data.dir;
+$("folder").onclick = () => send("choose-folder");
+for (const [name, title, on] of data.lists) {
+  const row = make("label", $("lists"), title);
+  row.className = "row"; data["list_" + name] = on ? "on" : "off";
+  const box = make("input", row); box.type = "checkbox"; box.dataset.key = "list_" + name;
+}
+for (const box of document.querySelectorAll("[data-key]")) {
+  const key = box.dataset.key;
+  box.checked = data[key] === "on";
+  box.onchange = () => send("set", key, box.checked ? "on" : "off");
+}
+const closeMenus = except => {
+  for (const menu of document.querySelectorAll(".dd ul")) if (menu !== except) menu.hidden = true;
+};
+for (const dd of document.querySelectorAll("[data-select]")) {
+  const key = dd.dataset.select, button = make("button", dd), menu = make("ul", dd);
+  menu.hidden = true;
+  const select = value => {
+    button.textContent = OPTIONS[key].find(o => o[0] === value)?.[1] ?? value;
+    for (const item of menu.querySelectorAll("button")) item.classList.toggle("on", item.value === value);
+  };
+  for (const [value, text] of OPTIONS[key]) {
+    const item = make("button", make("li", menu), text);
+    item.value = value;
+    item.onclick = () => { select(value); menu.hidden = true; send("set", key, value); };
+  }
+  button.onclick = event => {
+    event.stopPropagation(); closeMenus(menu); menu.hidden = !menu.hidden;
+  };
+  select(data[key]);
+}
+document.addEventListener("click", () => closeMenus());
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
+function show() {
+  const hash = location.hash.slice(1);
+  const page = ["shields", "privacy", "downloads", "filters"].includes(hash) ? hash : "shields";
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== page;
+  for (const a of document.querySelectorAll("nav a"))
+    a.className = a.hash === "#" + (page === "filters" ? "shields" : page) ? "on" : "";
+  closeMenus();
+}
+const search = $("search");
+function filter() {
+  const q = search.value.trim().toLowerCase();
+  for (const row of document.querySelectorAll(".row")) row.hidden = false;
+  $("none").hidden = true;
+  if (!q) return show();
+  let found = false;
+  for (const section of document.querySelectorAll("section")) {
+    const title = section.querySelector("h3").textContent.toLowerCase().includes(q);
+    let any = false;
+    for (const row of section.querySelectorAll(".row")) {
+      row.hidden = !title && !row.textContent.toLowerCase().includes(q);
+      any = any || !row.hidden;
+    }
+    section.hidden = !any;
+    found = found || any;
+  }
+  $("none").hidden = found;
+}
+const reset = () => { search.value = ""; filter(); };
+search.oninput = filter;
+onhashchange = reset;
+for (const a of document.querySelectorAll("nav a")) a.addEventListener("click", reset);
+show();
+</script></body></html>

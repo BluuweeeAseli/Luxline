@@ -3,8 +3,8 @@ use crate::navigation::is_private;
 use gtk::{gio, prelude::*};
 use std::{path::PathBuf, process::Command};
 use webkit2gtk::{
-    ContextMenu, ContextMenuAction, ContextMenuExt, ContextMenuItem, DownloadExt,
-    HitTestResultExt, SettingsExt, WebViewExt,
+    ContextMenu, ContextMenuAction, ContextMenuExt, ContextMenuItem, DownloadExt, HitTestResultExt,
+    SettingsExt, WebViewExt,
 };
 
 fn add_item(menu: &ContextMenu, name: &str, label: &str, run: impl Fn() + 'static) {
@@ -21,7 +21,7 @@ fn copy_text(text: &str) {
     gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(text);
 }
 
-fn open_window(url: &str, private: bool) {
+pub(super) fn open_window(url: &str, private: bool) {
     // An AppImage must be started again through its own file
     let program = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
@@ -48,7 +48,11 @@ fn file_name(url: &str) -> String {
     }
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let name = path.rsplit('/').next().unwrap_or("");
-    if name.is_empty() { "download".into() } else { name.into() }
+    if name.is_empty() {
+        "download".into()
+    } else {
+        name.into()
+    }
 }
 
 impl Browser {
@@ -65,8 +69,12 @@ impl Browser {
         if dialog.run() != gtk::ResponseType::Accept {
             return;
         }
-        let Some(path) = dialog.filename() else { return };
-        let Ok(destination) = gtk::glib::filename_to_uri(&path, None) else { return };
+        let Some(path) = dialog.filename() else {
+            return;
+        };
+        let Ok(destination) = gtk::glib::filename_to_uri(&path, None) else {
+            return;
+        };
         let download: Option<webkit2gtk::Download> = engine.download_uri(url).into();
         if let Some(download) = download {
             download.set_allow_overwrite(true); // already confirmed in the dialog
@@ -114,13 +122,20 @@ impl Browser {
                     open_window(&u, is_private())
                 });
                 let u = url.clone();
-                add_item(menu, "link-private", "Open link in private window", move || {
-                    open_window(&u, true)
-                });
+                add_item(
+                    menu,
+                    "link-private",
+                    "Open link in private window",
+                    move || open_window(&u, true),
+                );
                 separator(menu);
                 let (b, e, u) = (browser.clone(), engine.clone(), url.clone());
-                add_item(menu, "link-save", "Save link as…", move || b.save_as(&e, &u));
-                add_item(menu, "link-copy", "Copy link address", move || copy_text(&url));
+                add_item(menu, "link-save", "Save link as…", move || {
+                    b.save_as(&e, &u)
+                });
+                add_item(menu, "link-copy", "Copy link address", move || {
+                    copy_text(&url)
+                });
                 separator(menu);
             }
 
@@ -130,28 +145,37 @@ impl Browser {
                     b.open_in_background(u.clone())
                 });
                 let (b, e, u) = (browser.clone(), engine.clone(), url.clone());
-                add_item(menu, "image-save", "Save image as…", move || b.save_as(&e, &u));
+                add_item(menu, "image-save", "Save image as…", move || {
+                    b.save_as(&e, &u)
+                });
                 menu.append(&ContextMenuItem::from_stock_action_with_label(
                     ContextMenuAction::CopyImageToClipboard,
                     "Copy image",
                 ));
                 let u = url.clone();
-                add_item(menu, "image-copy", "Copy image address", move || copy_text(&u));
+                add_item(menu, "image-copy", "Copy image address", move || {
+                    copy_text(&u)
+                });
                 // Google can only read images that have a web address
                 if url.starts_with("http") {
                     let b = browser.clone();
-                    add_item(menu, "image-search", "Search image with Google", move || {
-                        let query = url
-                            .replace('%', "%25")
-                            .replace('&', "%26")
-                            .replace('#', "%23")
-                            .replace('+', "%2B")
-                            .replace('=', "%3D")
-                            .replace('?', "%3F");
-                        b.open_in_background(format!(
-                            "https://lens.google.com/uploadbyurl?url={query}"
-                        ));
-                    });
+                    add_item(
+                        menu,
+                        "image-search",
+                        "Search image with Google",
+                        move || {
+                            let query = url
+                                .replace('%', "%25")
+                                .replace('&', "%26")
+                                .replace('#', "%23")
+                                .replace('+', "%2B")
+                                .replace('=', "%3D")
+                                .replace('?', "%3F");
+                            b.open_in_background(format!(
+                                "https://lens.google.com/uploadbyurl?url={query}"
+                            ));
+                        },
+                    );
                 }
                 separator(menu);
             }

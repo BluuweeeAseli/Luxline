@@ -1,4 +1,4 @@
-use crate::storage::config_file;
+use crate::storage::{config_file, write};
 use std::fs;
 
 pub struct SearchEngine {
@@ -41,7 +41,7 @@ pub fn load_selected() -> usize {
 }
 
 pub fn save_selected(index: usize) {
-    if let Err(e) = fs::write(config_file("search-engine"), ENGINES[index].name) {
+    if let Err(e) = write(&config_file("search-engine"), ENGINES[index].name) {
         eprintln!("Failed to save search engine: {e}");
     }
 }

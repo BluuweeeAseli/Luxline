@@ -1,10 +1,20 @@
-mod tabs;
+mod close_warning;
 mod context_menu;
+mod counter;
+mod downloads;
+mod history_page;
+mod lists;
+mod settings_page;
+mod shields;
 mod tab_icon;
+mod tab_menu;
+mod tabs;
 
 use crate::bookmarks;
 use crate::navigation::{display_url, normalize_url};
 use crate::search::ENGINES;
+use crate::storage::data_file;
+use crate::ui::downloads_popup::DownloadsPopup;
 use crate::ui::{search_menu, site_info, theme::page_color, titlebar::TitleBar, toolbar::Toolbar};
 use gtk::prelude::*;
 use std::{
@@ -32,10 +42,14 @@ pub struct Browser {
     bookmark_button: gtk::Button,
     bookmark_icon: gtk::DrawingArea,
     bookmarked: Rc<Cell<bool>>,
-    gear: gtk::Button,          // only shown on the New Tab page
-    selected: Rc<Cell<usize>>,  // search engine for new searches
+    gear: gtk::Button,         // only shown on the New Tab page
+    selected: Rc<Cell<usize>>, // search engine for new searches
     dark: Rc<Cell<bool>>,
-    syncing: Rc<Cell<bool>>,    // true while the code itself changes the address bar
+    syncing: Rc<Cell<bool>>, // true while the code itself changes the address bar
+    closed: Rc<RefCell<Vec<String>>>,
+    downloads_popup: DownloadsPopup,
+    shields: Rc<shields::Shields>,
+    counter: Rc<RefCell<Option<std::sync::mpsc::Sender<counter::Check>>>>,
 }
 
 impl Browser {
@@ -48,6 +62,9 @@ impl Browser {
         selected: Rc<Cell<usize>>,
     ) -> Self {
         Browser {
+            counter: Rc::default(),
+            shields: Rc::default(),
+            downloads_popup: toolbar.downloads.clone(),
             window,
             strip: titlebar.strip.clone(),
             scroller: titlebar.scroller.clone(),
@@ -55,7 +72,13 @@ impl Browser {
             pinned_box: titlebar.pinned_box.clone(),
             normal_box: titlebar.normal_box.clone(),
             tabs: Rc::new(RefCell::new(Vec::new())),
-            context: Rc::new(RefCell::new(WebContext::new(None))),
+            context: {
+                let folder = data_file("webdata"); // cookies and site data
+                if let Err(e) = std::fs::create_dir_all(&folder) {
+                    eprintln!("Failed to create web data folder: {e}");
+                }
+                Rc::new(RefCell::new(WebContext::new(Some(folder))))
+            },
             address_bar: toolbar.address_bar.clone(),
             back_button: toolbar.back_button.clone(),
             forward_button: toolbar.forward_button.clone(),
@@ -66,6 +89,7 @@ impl Browser {
             selected,
             dark: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
+            closed: Rc::default(),
         }
     }
 
@@ -99,7 +123,8 @@ impl Browser {
     }
 
     pub fn has_page(&self) -> bool {
-        self.current_engine().is_some_and(|e| !Self::url_of(&e).is_empty())
+        self.current_engine()
+            .is_some_and(|e| !Self::url_of(&e).is_empty())
     }
 
     pub fn show_site_info(&self) {
@@ -111,7 +136,9 @@ impl Browser {
     // Full address while editing, short address otherwise
     fn set_address(&self, url: &str, full: bool) {
         // Text that is still being typed wins over the page address
-        let draft = self.current_index().and_then(|i| self.tabs.borrow()[i].draft.clone());
+        let draft = self
+            .current_index()
+            .and_then(|i| self.tabs.borrow()[i].draft.clone());
         let shown = if full { url } else { display_url(url) };
         let text = draft.as_deref().unwrap_or(shown);
         if self.address_bar.text().as_str() != text {
@@ -137,12 +164,13 @@ impl Browser {
         if url.is_empty() {
             search_menu::show_engine(&self.address_bar, &ENGINES[self.selected.get()]);
         } else {
-            site_info::show_icon(&self.address_bar, &url);
+            site_info::show_icon(&self.address_bar, &url, self.dark.get());
         }
         self.back_button.set_sensitive(engine.can_go_back());
         self.forward_button.set_sensitive(engine.can_go_forward());
         self.gear.set_visible(url.is_empty());
         self.show_bookmark_state(&url);
+        self.show_shield(&url);
     }
 
     fn show_bookmark_state(&self, url: &str) {
@@ -163,6 +191,10 @@ impl Browser {
         }
     }
 
+    pub fn is_syncing(&self) -> bool {
+        self.syncing.get()
+    }
+
     pub fn on_address_edited(&self) {
         if !self.syncing.get() {
             self.set_draft(Some(self.address_bar.text().to_string()));
@@ -170,7 +202,9 @@ impl Browser {
     }
 
     fn save_address_state(&self) {
-        let Some(index) = self.current_index() else { return };
+        let Some(index) = self.current_index() else {
+            return;
+        };
         let focused = self.address_bar.is_focus();
         let selection = self.address_bar.selection_bounds().unwrap_or_else(|| {
             let cursor = self.address_bar.position();
@@ -182,7 +216,9 @@ impl Browser {
     }
 
     pub fn on_tab_switched(&self) {
-        let Some(current) = self.stack.visible_child() else { return };
+        let Some(current) = self.stack.visible_child() else {
+            return;
+        };
         for tab in self.tabs.borrow().iter() {
             let style = tab.button.style_context();
             if tab.page.upcast_ref::<gtk::Widget>() == &current {
@@ -191,7 +227,9 @@ impl Browser {
                 style.remove_class("active");
             }
         }
-        let Some(index) = self.index_of(&current) else { return };
+        let Some(index) = self.index_of(&current) else {
+            return;
+        };
         let (engine, focused, (start, end)) = {
             let tabs = self.tabs.borrow();
             let tab = &tabs[index];
@@ -261,7 +299,9 @@ impl Browser {
     }
 
     pub fn toggle_bookmark(&self) {
-        let Some(url) = self.current_engine().and_then(|engine| engine.uri()) else { return };
+        let Some(url) = self.current_engine().and_then(|engine| engine.uri()) else {
+            return;
+        };
         if url == "about:blank" {
             return;
         }
@@ -280,5 +320,9 @@ impl Browser {
             engine.set_background_color(&page_color(url.as_deref().unwrap_or(""), dark));
         }
         self.bookmark_icon.queue_draw();
+
+        if let Some(engine) = self.current_engine() {
+            self.refresh_toolbar(&engine);
+        }
     }
 }

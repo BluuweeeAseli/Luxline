@@ -1,0 +1,91 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>History</title>
+<style>
+:root{color-scheme:light dark;--bg:#f1f3f4;--card:#fff;--text:#202124;--muted:#5f6368}
+@media (prefers-color-scheme:dark){:root{--bg:#202124;--card:#2b2c2f;--text:#eee;--muted:#999}}
+body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui}
+header,main{max-width:900px;margin:0 auto;padding:12px}
+header{position:sticky;top:0;background:var(--bg);display:flex;gap:8px;align-items:center}
+#search{flex:1;padding:10px;border-radius:10px;border:1px solid #8886;background:var(--card);color:inherit}
+button{padding:7px 14px;border-radius:999px;border:1px solid #8886;background:none;color:inherit;cursor:pointer}
+button:hover,.row:hover{background:#8882}
+button:active{background:#8885}
+h3{margin:18px 8px 8px}
+.row{display:flex;gap:12px;align-items:center;padding:6px 8px;border-radius:8px}
+.row input{width:18px;height:18px;margin:0;flex:none;cursor:pointer}
+.row button{border:0;width:32px;height:32px;padding:0;flex:none}
+.row a{flex:1;color:inherit;text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+small{color:var(--muted)}
+#menu{position:absolute;background:var(--card);border:1px solid #8886;border-radius:10px;padding:4px}
+#menu button{display:block;width:100%;border:0;border-radius:6px;text-align:left}
+dialog{background:var(--card);color:var(--text);border:1px solid #8886;border-radius:12px;padding:20px;min-width:260px}
+dialog::backdrop{background:#0008}
+dialog div{display:flex;gap:8px;justify-content:flex-end}
+[hidden]{display:none!important}
+.row input[type=checkbox]{appearance:none;flex:none;box-sizing:border-box;width:18px;height:18px;margin:0;border:2px solid #8888;border-radius:5px;cursor:pointer}
+.row input[type=checkbox]:checked{border-color:#3b82f6;background:#3b82f6 url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'><path d='M3 7l2.7 2.7L11 4.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/14px no-repeat}
+</style></head><body>
+<header>
+<input id="search" placeholder="Search history">
+<span id="count" hidden></span>
+<button id="open" hidden>Open</button>
+<button id="delete" hidden>Delete</button>
+<button id="clear">Clear history</button>
+</header>
+<main id="list"></main>
+<div id="menu" hidden><button id="more">More from this site</button><button id="remove">Delete from history</button></div>
+<dialog id="ask"><p>Delete all history?</p><div><button id="no">Cancel</button><button id="yes">Delete</button></div></dialog>
+<script>
+if (top !== self) throw new Error("History cannot be framed");
+let data = __DATA__, picked = new Set(), target;
+const $ = id => document.getElementById(id);
+const send = (action, items = []) => window.ipc.postMessage(["__TOKEN__", action, ...items].join("\n"));
+const host = url => { try { return new URL(url).hostname } catch { return url } };
+const make = (tag, text, parent) => {
+  const e = document.createElement(tag); e.textContent = text; parent.append(e); return e;
+};
+function status() {
+  $("count").textContent = picked.size + " selected";
+  for (const id of ["count", "open", "delete"]) $(id).hidden = !picked.size;
+}
+function draw() {
+  const q = $("search").value.toLowerCase(), list = $("list");
+  list.textContent = "";
+  let day;
+  for (const [id, url, title, date, time] of data) {
+    if (!(title + " " + url).toLowerCase().includes(q)) continue;
+    if (date !== day) make("h3", day = date, list);
+    const row = make("div", "", list); row.className = "row";
+    const box = make("input", "", row); box.type = "checkbox"; box.checked = picked.has(id);
+    box.onchange = () => { box.checked ? picked.add(id) : picked.delete(id); status(); };
+    make("small", time, row);
+    const link = make("a", (title || url) + " ", row); link.href = url;
+    make("small", host(url), link);
+    make("button", "⋮", row).onclick = event => {
+      event.stopPropagation();
+      target = [id, url];
+      $("menu").hidden = false;
+      $("menu").style.left = (event.pageX - 180) + "px";
+      $("menu").style.top = event.pageY + "px";
+    };
+  }
+  if (!list.children.length) make("p", "No history found", list);
+}
+function remove(ids) {
+  send("delete", ids);
+  data = data.filter(v => !ids.includes(v[0]));
+  picked.clear(); status(); draw();
+}
+$("search").oninput = draw;
+$("delete").onclick = () => remove([...picked]);
+$("open").onclick = () => send("open", data.filter(v => picked.has(v[0])).map(v => v[1]));
+$("remove").onclick = () => remove([target[0]]);
+$("more").onclick = () => { $("search").value = host(target[1]); draw(); };
+$("clear").onclick = () => $("ask").showModal();
+$("no").onclick = () => $("ask").close();
+$("yes").onclick = () => {
+  $("ask").close(); send("clear"); data = []; picked.clear(); status(); draw();
+};
+document.onclick = () => $("menu").hidden = true;
+draw();
+</script></body></html>

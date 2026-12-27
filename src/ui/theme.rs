@@ -1,9 +1,11 @@
+use crate::navigation::is_private;
 use gtk::{gio, glib, prelude::*};
 use std::rc::Rc;
 
 const BASE: &str = include_str!("../../assets/styles/base.css");
 const DARK: &str = include_str!("../../assets/styles/dark.css");
 const LIGHT: &str = include_str!("../../assets/styles/light.css");
+const PRIVATE: &str = include_str!("../../assets/styles/private.css");
 
 pub struct Theme {
     css: gtk::CssProvider,
@@ -70,7 +72,13 @@ impl Theme {
         if let Some(settings) = gtk::Settings::default() {
             settings.set_gtk_application_prefer_dark_theme(dark);
         }
-        let colors = if dark { DARK } else { LIGHT };
+        let colors = if is_private() {
+            PRIVATE
+        } else if dark {
+            DARK
+        } else {
+            LIGHT
+        };
         if let Err(e) = self
             .css
             .load_from_data(format!("{colors}\n{BASE}").as_bytes())
@@ -83,7 +91,7 @@ impl Theme {
     pub fn watch(self: &Rc<Self>, on_change: impl Fn(bool) + 'static) {
         let theme = self.clone();
         let update: Rc<dyn Fn()> = Rc::new(move || {
-            let dark = theme.is_dark();
+            let dark = is_private() || theme.is_dark();
             theme.apply(dark);
             on_change(dark);
         });

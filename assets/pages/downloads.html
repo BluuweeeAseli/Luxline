@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Downloads</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:720px;margin:0 auto;padding:12px;font:14px system-ui}
+header,.row{display:flex;gap:8px;align-items:center}
+input{flex:1;padding:10px;border-radius:10px;border:1px solid #8886}
+button{padding:7px 12px;border:0;border-radius:999px;background:#8882;color:inherit;cursor:pointer}
+button:hover{background:#8885}
+.row{padding:12px;margin:8px 0;border-radius:10px;background:#8881}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gone{text-decoration:line-through;opacity:.5}
+small{display:block;opacity:.6}
+</style></head><body>
+<header><input id="q" placeholder="Search downloads"><button id="clear">Clear all</button></header>
+<main id="list"></main>
+<script>
+if (top !== self) throw new Error("Downloads cannot be framed");
+let data = __DATA__;
+const q = document.getElementById("q"), list = document.getElementById("list");
+const send = (action, id = "") => window.ipc.postMessage(["__TOKEN__", action, id].join("\n"));
+const make = (tag, text, parent) => {
+  const e = document.createElement(tag); e.textContent = text; parent.append(e); return e;
+};
+function draw() {
+  list.textContent = "";
+  let day;
+  for (const [id, name, url, date, exists] of data) {
+    if (!(name + url).toLowerCase().includes(q.value.toLowerCase())) continue;
+    if (date !== day) make("h3", day = date, list);
+    const row = make("div", "", list); row.className = "row";
+    const info = make("span", "", row);
+    make("b", name, info).className = exists ? "" : "gone";
+    make("small", url.slice(0, 120), info);
+    if (exists) {
+      make("button", "Open", row).onclick = () => send("dl-open", id);
+      make("button", "Folder", row).onclick = () => send("dl-folder", id);
+    }
+    make("button", "Copy link", row).onclick = () => send("dl-copy", id);
+    make("button", "✕", row).onclick = () => {
+      send("dl-remove", id); data = data.filter(v => v[0] !== id); draw();
+    };
+  }
+  if (!list.children.length) make("p", "No downloads found", list);
+}
+q.oninput = draw;
+document.getElementById("clear").onclick = () => { send("dl-clear"); data = []; draw(); };
+draw();
+</script></body></html>

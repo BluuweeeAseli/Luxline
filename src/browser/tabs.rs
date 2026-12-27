@@ -1,30 +1,36 @@
-use super::Browser;
-use super::tab_icon::TabIcon;
-use crate::background;
+use super::counter;
+use super::downloads;
+use super::{Browser, history_page, tab_icon::TabIcon};
+use crate::navigation::is_private;
 use crate::ui::{theme::page_color, widgets::icon_button};
+use crate::{background, history};
 use gtk::prelude::*;
 use std::time::Duration;
 use webkit2gtk::{LoadEvent, WebContextExt, WebViewExt};
 use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
-use crate::navigation::is_private;
 
 const BLANK_PAGE: &str = "<html><body></body></html>";
 const ANIMATION_MS: u32 = 180;
+const ICON_GAP: i32 = 10; // left edge, icon to title, and both sides of a pinned tab
 
+// One tab = one GTK container holding one webview
 pub(super) struct Tab {
     pub(super) page: gtk::Box,
-    pub(super) webview: WebView,
-    pub(super) button: gtk::EventBox,
+    pub(super) webview: WebView, // must be stored, dropping it destroys the web page
+    pub(super) button: gtk::EventBox, // the tab in the title bar
     pub(super) icon: TabIcon,
-    revealer: gtk::Revealer, // animates open and close
+    pub(super) revealer: gtk::Revealer, // animates open and close
     content: gtk::Box,
     title: gtk::Label,
     close_button: gtk::Button,
-    pinned: bool,
+    pub(super) pinned: bool,
+    // Address bar state of this tab
     pub(super) draft: Option<String>,
     pub(super) address_focused: bool,
     pub(super) selection: (i32, i32),
     pub(super) search: Option<usize>, // search engine locked to this tab
+    anim: Option<i32>,                // current width while pinning or unpinning
+    pub(super) blocked: std::collections::HashSet<String>,
 }
 
 impl Browser {
@@ -34,6 +40,7 @@ impl Browser {
         }
     }
 
+    // Open a new tab. `url = None` means an empty tab.
     pub fn open_tab(&self, url: Option<String>) -> wry::Result<()> {
         self.save_address_state();
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -42,9 +49,12 @@ impl Browser {
 
         let webview = {
             let mut context = self.context.borrow_mut();
+            let (browser, source) = (self.clone(), page.clone());
             let builder = WebViewBuilder::new_with_web_context(&mut context)
                 .with_focused(false)
-                .with_incognito(is_private());
+                .with_incognito(is_private())
+                .with_initialization_script(counter::SCRIPT)
+                .with_ipc_handler(move |request| browser.on_page_message(&source, request.body()));
             let builder = match url {
                 Some(url) => builder.with_url(url),
                 None => builder.with_html(BLANK_PAGE),
@@ -53,17 +63,25 @@ impl Browser {
         };
         let engine = webview.webview();
         self.connect_context_menu(&engine);
+        history_page::register(&engine, &self.downloads_popup);
+        downloads::allow(&engine);
+        self.apply_shields(&engine);
         engine.set_background_color(&page_color(&start_url, self.dark.get()));
+        // Favicons are only available after the favicon database is enabled
         if let Some(context) = engine.context() {
             context.set_favicon_database_directory(None);
         }
 
-        let button = gtk::EventBox::new();
+        // Tab: icon + title + close button
+        let button = gtk::EventBox::new(); // EventBox lets a plain box receive clicks
         button.style_context().add_class("tab");
         button.set_size_request(32, 32);
         button.set_valign(gtk::Align::Center);
         button.set_margin_top(4);
         button.set_margin_bottom(4);
+        button.set_margin_end(4); // space between tabs
+
+        // The "hover" class is set by hand so it works reliably on an EventBox
         button.add_events(
             gtk::gdk::EventMask::ENTER_NOTIFY_MASK | gtk::gdk::EventMask::LEAVE_NOTIFY_MASK,
         );
@@ -72,13 +90,14 @@ impl Browser {
             gtk::glib::Propagation::Proceed
         });
         button.connect_leave_notify_event(|tab, event| {
+            // Inferior = the pointer moved onto the close button, still inside the tab
             if event.detail() != gtk::gdk::NotifyType::Inferior {
                 tab.style_context().remove_class("hover");
             }
             gtk::glib::Propagation::Proceed
         });
 
-        let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, ICON_GAP);
         let icon = TabIcon::new();
         icon.update(&engine, self.dark.get());
         let title = gtk::Label::new(Some("New Tab"));
@@ -102,6 +121,7 @@ impl Browser {
         let closing_page = page.clone();
         close_button.connect_clicked(move |_| browser.close_tab(closing_page.upcast_ref()));
 
+        // Left click = open, middle click = close, right click = menu
         let browser = self.clone();
         let clicked_page = page.clone();
         button.connect_button_press_event(move |_, event| {
@@ -115,21 +135,23 @@ impl Browser {
             gtk::glib::Propagation::Stop
         });
 
+        // Keep the tab icon in sync with the page
         let (i, dark) = (icon.clone(), self.dark.clone());
         engine.connect_favicon_notify(move |e| i.update(e, dark.get()));
         let (i, dark) = (icon.clone(), self.dark.clone());
         engine.connect_is_loading_notify(move |e| i.update(e, dark.get()));
         let (i, dark) = (icon.clone(), self.dark.clone());
         engine.connect_uri_notify(move |e| i.update(e, dark.get()));
-        
+
         let (tab_title, tab_button) = (title.clone(), button.clone());
         engine.connect_title_notify(move |engine| {
             let text = engine.title().map(|t| t.to_string()).unwrap_or_default();
             let text = if text.is_empty() { "New Tab" } else { &text };
             tab_title.set_text(text);
-            tab_button.set_tooltip_text(Some(text));
+            tab_button.set_tooltip_text(Some(text)); // pinned tabs only show the icon
         });
 
+        // Only the visible tab may change the toolbar
         let browser = self.clone();
         engine.connect_uri_notify(move |engine| {
             let url = engine.uri();
@@ -142,7 +164,14 @@ impl Browser {
 
         let browser = self.clone();
         engine.connect_load_changed(move |engine, event| {
+            if event == LoadEvent::Started {
+                browser.reset_blocked(engine);
+            }
             if event == LoadEvent::Finished {
+                browser.apply_shields(engine);
+                let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
+                let title = engine.title().map(|t| t.to_string()).unwrap_or_default();
+                history::add(&url, &title);
                 browser.paint_blank(engine);
             }
             if browser.is_current(engine) {
@@ -150,9 +179,10 @@ impl Browser {
             }
         });
 
+        // Register the tab BEFORE showing it, so the switch handler can find it
         self.normal_box.pack_start(&revealer, false, false, 0);
         self.tabs.borrow_mut().push(Tab {
-            search: None,
+            blocked: Default::default(),
             page: page.clone(),
             webview,
             button,
@@ -163,8 +193,10 @@ impl Browser {
             close_button,
             pinned: false,
             draft: None,
-            address_focused: is_empty,
+            address_focused: is_empty, // empty tab: ready to type right away
             selection: (0, 0),
+            search: None,
+            anim: None,
         });
         self.stack.add(&page);
         page.show_all();
@@ -180,33 +212,55 @@ impl Browser {
         gtk::glib::idle_add_local_once(move || browser.resize_tabs());
     }
 
-    // Share the free space between the tabs
-    fn resize_tabs(&self) {
-        let current = self.stack.visible_child();
+    // Width of a pinned tab and of a normal tab
+    fn tab_widths(&self) -> (i32, i32) {
         let tabs = self.tabs.borrow();
         let pinned = tabs.iter().filter(|t| t.pinned).count() as i32;
         let normal = tabs.len() as i32 - pinned;
-        let free = self.strip.allocated_width() - 40 - pinned * 44;
-        let width = (free / normal.max(1) - 4).clamp(32, 190);
+        let pinned_size = 18 + 2 * ICON_GAP; // 18 = icon width
+        let free = self.strip.allocated_width() - 40 - pinned * (pinned_size + 4);
+        (pinned_size, (free / normal.max(1) - 4).clamp(32, 190))
+    }
 
-        for (index, tab) in tabs.iter().enumerate() {
+    // Share the free space between the tabs
+    fn resize_tabs(&self) {
+        let (pinned_size, width) = self.tab_widths();
+        let current = self.stack.visible_child();
+        let mut x = 0;
+        for tab in self.tabs.borrow().iter() {
             let active = current.as_ref() == Some(tab.page.upcast_ref());
-            let compact = tab.pinned || width < 80;
-            let size = if tab.pinned { 40 } else { width };
+            let size = tab
+                .anim
+                .unwrap_or(if tab.pinned { pinned_size } else { width });
+            // Layout follows the width on screen, so it changes smoothly
+            let compact = size < 80;
             if tab.button.width_request() != size {
                 tab.button.set_size_request(size, 32);
             }
             tab.title.set_visible(!compact);
-            tab.close_button.set_visible(!tab.pinned && (!compact || active));
-            tab.icon.area.set_visible(tab.pinned || !(active && width < 64));
-            tab.content.set_halign(if compact { gtk::Align::Center } else { gtk::Align::Fill });
-            let margin = if compact { 4 } else { 8 };
-            tab.content.set_margin_start(margin);
-            tab.content.set_margin_end(margin);
+            tab.close_button
+                .set_visible(!tab.pinned && (!compact || active));
+            tab.icon
+                .area
+                .set_visible(tab.pinned || !(active && size < 64));
+            tab.content.set_halign(if compact {
+                gtk::Align::Center
+            } else {
+                gtk::Align::Fill
+            });
+            let (start, end) = match (compact, tab.pinned) {
+                (true, true) => (0, 0), // centered, so both sides are ICON_GAP
+                (true, false) => (4, 4),
+                (false, _) => (ICON_GAP, 8),
+            };
+            tab.content.set_margin_start(start);
+            tab.content.set_margin_end(end);
             if active {
-                let x = (index as i32 * (width + 4)) as f64;
-                self.scroller.hadjustment().clamp_page(x, x + size as f64);
+                self.scroller
+                    .hadjustment()
+                    .clamp_page(x as f64, (x + size) as f64);
             }
+            x += size + 4;
         }
     }
 
@@ -215,7 +269,12 @@ impl Browser {
         if engine.uri().is_some_and(|u| u != "about:blank") {
             return;
         }
-        if let Some(tab) = self.tabs.borrow().iter().find(|t| &t.webview.webview() == engine) {
+        if let Some(tab) = self
+            .tabs
+            .borrow()
+            .iter()
+            .find(|t| &t.webview.webview() == engine)
+        {
             if let Err(e) = tab.webview.evaluate_script(&background::script()) {
                 eprintln!("Failed to set background: {e}");
             }
@@ -223,7 +282,12 @@ impl Browser {
     }
 
     pub fn refresh_backgrounds(&self) {
-        let engines: Vec<_> = self.tabs.borrow().iter().map(|t| t.webview.webview()).collect();
+        let engines: Vec<_> = self
+            .tabs
+            .borrow()
+            .iter()
+            .map(|t| t.webview.webview())
+            .collect();
         for engine in engines {
             self.paint_blank(&engine);
         }
@@ -234,6 +298,7 @@ impl Browser {
         self.stack.set_visible_child(page);
     }
 
+    // Position of a page in the tab list
     pub(super) fn index_of(&self, page: &gtk::Widget) -> Option<usize> {
         self.tabs
             .borrow()
@@ -241,11 +306,19 @@ impl Browser {
             .position(|tab| tab.page.upcast_ref::<gtk::Widget>() == page)
     }
 
-    fn toggle_pin(&self, page: &gtk::Widget) {
-        let Some(index) = self.index_of(page) else { return };
-        {
+    // Move the tab to the other group, then animate its width
+    pub(super) fn toggle_pin(&self, page: &gtk::Widget) {
+        let Some(index) = self.index_of(page) else {
+            return;
+        };
+        let from_width = {
             let mut tabs = self.tabs.borrow_mut();
+            if tabs[index].anim.is_some() {
+                return; // already animating
+            }
             let mut tab = tabs.remove(index);
+            let from_width = tab.button.allocated_width();
+            tab.anim = Some(from_width);
             tab.pinned = !tab.pinned;
             let style = tab.button.style_context();
             if tab.pinned {
@@ -265,40 +338,67 @@ impl Browser {
             }
             let pinned_count = tabs.iter().filter(|t| t.pinned).count();
             tabs.insert(pinned_count, tab);
-        }
-        self.schedule_resize();
+            from_width
+        };
+        self.resize_tabs();
+        self.animate_width(page.clone(), from_width);
     }
 
-    fn show_tab_menu(&self, page: &gtk::Widget, event: &gtk::gdk::EventButton) {
-        let Some(index) = self.index_of(page) else { return };
-        let pinned = self.tabs.borrow()[index].pinned;
-
-        let menu = gtk::Menu::new();
-        let pin_item = gtk::MenuItem::with_label(if pinned { "Unpin tab" } else { "Pin tab" });
-        let close_item = gtk::MenuItem::with_label("Close tab");
-        let (browser, target) = (self.clone(), page.clone());
-        pin_item.connect_activate(move |_| browser.toggle_pin(&target));
-        let (browser, target) = (self.clone(), page.clone());
-        close_item.connect_activate(move |_| browser.close_tab(&target));
-        menu.append(&pin_item);
-        menu.append(&close_item);
-        menu.show_all();
-        menu.popup_easy(event.button(), event.time());
+    fn animate_width(&self, page: gtk::Widget, from: i32) {
+        let browser = self.clone();
+        let start = gtk::glib::monotonic_time(); // microseconds
+        gtk::glib::timeout_add_local(Duration::from_millis(15), move || {
+            let Some(index) = browser.index_of(&page) else {
+                return gtk::glib::ControlFlow::Break; // tab was closed
+            };
+            let elapsed = (gtk::glib::monotonic_time() - start) as f64;
+            let t = (elapsed / (ANIMATION_MS as f64 * 1000.0)).min(1.0);
+            let eased = 1.0 - (1.0 - t).powi(3); // fast start, soft stop
+            let (pinned_size, width) = browser.tab_widths();
+            let done = t >= 1.0;
+            {
+                let mut tabs = browser.tabs.borrow_mut();
+                let tab = &mut tabs[index];
+                let to = if tab.pinned { pinned_size } else { width };
+                let now = from as f64 + (to - from) as f64 * eased;
+                tab.anim = (!done).then_some(now.round() as i32);
+            }
+            browser.resize_tabs();
+            if done {
+                gtk::glib::ControlFlow::Break
+            } else {
+                gtk::glib::ControlFlow::Continue
+            }
+        });
     }
 
+    // Right click menu of a tab
     pub fn close_current_tab(&self) {
         if let Some(page) = self.stack.visible_child() {
             self.close_tab(&page);
         }
     }
 
-    fn close_tab(&self, page: &gtk::Widget) {
-        let Some(index) = self.index_of(page) else { return };
+    // Close a tab. Closing the last one closes the window.
+    pub(super) fn close_tab(&self, page: &gtk::Widget) {
+        let Some(index) = self.index_of(page) else {
+            return;
+        };
         if self.tabs.borrow().len() <= 1 {
             self.window.close();
             return;
         }
+        // The list must not be borrowed while GTK is running handlers
         let closed = self.tabs.borrow_mut().remove(index);
+
+        if let Some(url) = closed
+            .webview
+            .webview()
+            .uri()
+            .filter(|u| u != "about:blank")
+        {
+            self.closed.borrow_mut().push(url.into());
+        }
 
         if self.stack.visible_child().as_ref() == Some(page) {
             let next = {
@@ -311,7 +411,11 @@ impl Browser {
 
         // Shrink first, then remove the tab from the title bar
         closed.revealer.set_reveal_child(false);
-        let tab_box = if closed.pinned { self.pinned_box.clone() } else { self.normal_box.clone() };
+        let tab_box = if closed.pinned {
+            self.pinned_box.clone()
+        } else {
+            self.normal_box.clone()
+        };
         let revealer = closed.revealer.clone();
         let browser = self.clone();
         let delay = Duration::from_millis(ANIMATION_MS as u64);

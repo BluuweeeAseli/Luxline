@@ -1,17 +1,17 @@
-use crate::storage::{config_file, data_file};
+use crate::storage::{config_file, data_file, write};
 use std::{fs, io, path::Path};
 
 pub fn set_color(hex: &str) -> io::Result<()> {
-    fs::write(config_file("background"), hex)
+    write(&config_file("background"), hex)
 }
 
 pub fn set_image(source: &Path) -> io::Result<()> {
-    fs::copy(source, data_file("background-image"))?;
-    fs::write(config_file("background"), "image")
+    write(&data_file("background-image"), fs::read(source)?)?;
+    write(&config_file("background"), "image")
 }
 
 pub fn reset() -> io::Result<()> {
-    fs::write(config_file("background"), "")
+    write(&config_file("background"), "")
 }
 
 // Script that paints the empty page. An empty style means "follow the theme".

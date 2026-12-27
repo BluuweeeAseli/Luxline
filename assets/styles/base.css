@@ -1,6 +1,6 @@
 #titlebar { background: @titlebar_bg; border: none; box-shadow: none; min-height: 40px; padding: 0 8px; }
-.tab { border-radius: 8px; color: @muted_color; }
-.tab.pinned { border: 1px solid @border_color; }
+.tab { border: 1px solid transparent; border-radius: 8px; color: @muted_color; }
+.tab.pinned { border-color: @border_color; }
 .tab.hover { background: @tab_hover; }
 .tab.active, .tab.active.hover { background: @active_bg; color: @text_color; }
 .tab button:hover, #new-tab:hover { background: @button_hover; }
@@ -33,3 +33,26 @@
     background: alpha(@text_color, 0.06); border: 1px solid @border_color; }
 #site-info button:hover, #site-info expander title:hover { background: alpha(@text_color, 0.14); }
 #site-info button:active, #site-info expander title:active { background: alpha(@text_color, 0.22); }
+#downloads-popup { background: @toolbar_bg; color: @text_color; border: 1px solid @border_color;
+                   border-radius: 12px; padding: 4px; }
+#downloads-popup list { background: transparent; }
+#downloads-popup row { padding: 6px; border-radius: 8px; }
+#downloads-popup row:hover { background: alpha(@text_color, 0.08); }
+#downloads-popup button { background: none; border: none; box-shadow: none; color: @text_color;
+                          min-width: 22px; min-height: 22px; padding: 4px; border-radius: 9999px; }
+#downloads-popup button:hover { background: alpha(@text_color, 0.16); }
+#downloads-popup row .actions { opacity: 0; }
+#downloads-popup row:hover .actions { opacity: 1; }
+
+#site-info .count-card { background: alpha(@text_color, 0.08); border-radius: 10px; padding: 12px; }
+
+#toolbar entry image.right { padding: 3px; margin-left: 6px; border-radius: 6px; }
+#toolbar entry image.right:hover { background: alpha(@text_color, 0.12); }
+#toolbar entry.shields-open image.right { background: alpha(@text_color, 0.22); }
+
+#suggestions { background: @entry_bg; border: 1px solid @border_color; border-radius: 10px;
+               padding: 4px; margin-top: 2px; box-shadow: 0 6px 16px rgba(0,0,0,0.3); }
+#suggestions list { background: transparent; }
+#suggestions row { padding: 7px 8px; border-radius: 6px; color: @text_color; }
+#suggestions row:hover { background: alpha(@text_color, 0.08); }
+#suggestions row:selected { background: alpha(@text_color, 0.16); color: @text_color; }

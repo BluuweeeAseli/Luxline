@@ -1,4 +1,6 @@
+use super::downloads_popup::DownloadsPopup;
 use super::widgets::icon_button;
+use crate::navigation::is_private;
 use gtk::prelude::*;
 use std::{cell::Cell, rc::Rc};
 
@@ -15,6 +17,7 @@ pub struct Toolbar {
     pub bookmarked: Rc<Cell<bool>>,
     pub address_bar: gtk::Entry,
     pub menu_button: gtk::Button,
+    pub downloads: DownloadsPopup,
 }
 
 impl Toolbar {
@@ -55,7 +58,12 @@ impl Toolbar {
 
         let menu_button = icon_button("open-menu-symbolic", "Menu");
         right.pack_end(&menu_button, false, false, 0);
-        
+        if is_private() {
+            right.pack_end(&glasses(), false, false, 0);
+        }
+
+        let downloads = DownloadsPopup::new();
+        right.pack_end(&downloads.button, false, false, 0);
         root.pack_start(&left, false, false, 0);
         root.pack_start(&address_bar, true, true, 0);
         root.pack_start(&right, false, false, 0);
@@ -70,6 +78,7 @@ impl Toolbar {
             bookmarked,
             address_bar,
             menu_button,
+            downloads,
         }
     }
 }
@@ -96,6 +105,31 @@ fn ribbon(active: Rc<Cell<bool>>) -> gtk::DrawingArea {
             let color = area.style_context().color(area.state_flags());
             cr.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
         }
+        let _ = cr.stroke();
+        gtk::glib::Propagation::Proceed
+    });
+    area
+}
+
+// Private window indicator, same size as the toolbar buttons
+fn glasses() -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::new();
+    area.set_size_request(32, 32);
+    area.set_valign(gtk::Align::Center);
+    area.set_tooltip_text(Some("Private window"));
+    area.connect_draw(|_, cr| {
+        cr.set_source_rgb(0.91, 0.93, 1.0);
+        cr.set_line_width(1.4);
+        for x in [11.0, 21.0] {
+            cr.new_sub_path();
+            cr.arc(x, 18.0, 4.0, 0.0, 2.0 * std::f64::consts::PI);
+        }
+        cr.move_to(15.0, 17.0);
+        cr.curve_to(15.5, 15.5, 16.5, 15.5, 17.0, 17.0);
+        cr.move_to(7.0, 17.5);
+        cr.line_to(9.0, 11.0);
+        cr.move_to(25.0, 17.5);
+        cr.line_to(23.0, 11.0);
         let _ = cr.stroke();
         gtk::glib::Propagation::Proceed
     });

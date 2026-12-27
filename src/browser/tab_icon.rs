@@ -17,6 +17,23 @@ pub(super) struct TabIcon {
     ticking: Rc<Cell<bool>>, // true while the animation timer runs
 }
 
+// System icon for Luxline's own pages, colored to match the theme
+fn page_icon(url: &str, dark: bool) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    let name = if url.starts_with("luxline://settings") {
+        "emblem-system-symbolic"
+    } else if url.starts_with("luxline://history") {
+        "document-open-recent-symbolic"
+    } else if url.starts_with("luxline://downloads") {
+        "folder-download-symbolic"
+    } else {
+        return None;
+    };
+    let shade = if dark { 0.93 } else { 0.13 };
+    let color = gtk::gdk::RGBA::new(shade, shade, shade, 1.0);
+    let info = gtk::IconTheme::default()?.lookup_icon(name, 16, gtk::IconLookupFlags::FORCE_SIZE)?;
+    info.load_symbolic(&color, None, None, None).ok().map(|(pixbuf, _)| pixbuf)
+}
+
 fn globe(cr: &gtk::cairo::Context, radius: f64) {
     cr.new_sub_path();
     cr.arc(9.0, 9.0, radius, 0.0, 2.0 * PI);
@@ -70,10 +87,14 @@ impl TabIcon {
 
     // Choose what to show from the current state of the page
     pub(super) fn update(&self, engine: &webkit2gtk::WebView, dark: bool) {
-        let blank = engine.uri().is_none_or(|url| url == "about:blank");
-        let loading = !blank && engine.is_loading();
+        let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
+        let blank = url.is_empty() || url == "about:blank";
+        let local = page_icon(&url, dark);
+        let loading = !blank && local.is_none() && engine.is_loading();
         let pixbuf = if blank {
             assets::tab_icon(dark)
+        } else if local.is_some() {
+            local
         } else if loading {
             None
         } else {
