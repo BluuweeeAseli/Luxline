@@ -1,40 +1,53 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Luxline icon" width="128">
+  <img src="assets/icon.svg" width="128" alt="Luxline icon">
 </p>
 
 <h1 align="center">Luxline</h1>
 
-<p align="center">
-  <b>English</b> | <a href="README.id.md">Bahasa Indonesia</a>
-</p>
+<p align="center">A lightweight web browser for Linux, built with Rust.</p>
 
-A simple hobby web browser written in Rust, built with GTK and WebKitGTK (via `wry` and `tao`).
+<p align="center"><b>English</b> | <a href="README.id.md">Bahasa Indonesia</a></p>
 
 ## Features
 
-- Multiple tabs
-- Switchable search engine
-- Simple bookmarks with a bookmark list
-- Keyboard shortcuts
+- **Tabs**: pin, duplicate, mute, reopen closed tabs, move to a new window
+- **Address bar**: suggestions from bookmarks and history, 7 search engines
+- **Shields**: ad and tracker blocking with per-site controls and filter lists
+- **History, bookmarks, and downloads** with download progress
+- **Private window** that keeps no history
+- **Site information** with certificate details
+- **Personalization**: light and dark theme, custom New Tab background
+- **Settings page** for Shields, privacy, and downloads
+
+Shields is basic: some ads, including video ads, may still appear.
+
+## Shortcuts
 
 | Shortcut | Action |
-|---|---|
-| `Ctrl` + `T` | New tab |
-| `Ctrl` + `W` | Close tab |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>T</kbd> | New tab |
+| <kbd>Ctrl</kbd> + <kbd>W</kbd> | Close tab |
+| <kbd>Ctrl</kbd> + <kbd>L</kbd> | Focus address bar |
+| <kbd>Ctrl</kbd> + <kbd>N</kbd> | New window |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> | New private window |
+| <kbd>Ctrl</kbd> + <kbd>H</kbd> | History |
+| <kbd>Ctrl</kbd> + <kbd>J</kbd> | Downloads |
+| <kbd>Esc</kbd> | Restore the current URL |
 
 ## Installation
 
-Download a package from the [Releases page](https://github.com/BluuweeeAseli/Luxline/releases), then run the command for your distro:
+Download a package from [Releases](https://github.com/BluuweeeAseli/Luxline/releases).
+All packages, including the AppImage, need GTK 3 and WebKitGTK 4.1 on your system.
 
 ```bash
-# Debian / Ubuntu
-sudo apt install ./luxline_0.1.0-1_amd64.deb
+# Debian, Ubuntu
+sudo apt install ./luxline_*.deb
 
 # Fedora
-sudo dnf install ./luxline-0.1.0-1.x86_64.rpm
+sudo dnf install ./luxline-*.rpm
 
-# Arch Linux
-sudo pacman -U luxline-0.1.0-x86_64.tar.zst
+# Arch and others
+sudo tar --zstd -xf luxline-*.tar.zst -C / --no-same-owner
 
 # AppImage
 chmod +x Luxline-x86_64.AppImage
@@ -43,20 +56,7 @@ chmod +x Luxline-x86_64.AppImage
 
 ## Build from source
 
-Install [Rust](https://rustup.rs) and the required libraries:
-
-```bash
-# Arch Linux
-sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
-
-# Debian / Ubuntu
-sudo apt install build-essential libgtk-3-dev libwebkit2gtk-4.1-dev
-
-# Fedora
-sudo dnf install gcc gtk3-devel webkit2gtk4.1-devel
-```
-
-Then clone and run:
+You need a recent Rust toolchain and the GTK 3 and WebKitGTK 4.1 development packages.
 
 ```bash
 git clone https://github.com/BluuweeeAseli/Luxline.git
@@ -64,6 +64,9 @@ cd Luxline
 cargo run --release
 ```
 
-## Status
+## Filter lists
 
-This is an early hobby project, so expect bugs. Issues and feedback are welcome.
+Luxline uses EasyList, EasyPrivacy, and Fanboy's lists (https://easylist.to),
+uBlock Origin filters (https://github.com/uBlockOrigin/uAssets), and
+ABPindo (https://github.com/ABPindo/indonesianadblockrules).
+They remain under their own licenses.
