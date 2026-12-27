@@ -4,6 +4,8 @@ mod counter;
 mod downloads;
 mod history_page;
 mod lists;
+mod dns;
+mod https;
 mod settings_page;
 mod shields;
 mod tab_icon;
@@ -216,6 +218,7 @@ impl Browser {
     }
 
     pub fn on_tab_switched(&self) {
+        crate::ui::panel::close();
         let Some(current) = self.stack.visible_child() else {
             return;
         };

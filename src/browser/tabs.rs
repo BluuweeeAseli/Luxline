@@ -63,6 +63,7 @@ impl Browser {
         };
         let engine = webview.webview();
         self.connect_context_menu(&engine);
+        self.connect_https_only(&engine);
         history_page::register(&engine, &self.downloads_popup);
         downloads::allow(&engine);
         self.apply_shields(&engine);

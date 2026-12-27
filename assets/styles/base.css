@@ -56,3 +56,22 @@
 #suggestions row { padding: 7px 8px; border-radius: 6px; color: @text_color; }
 #suggestions row:hover { background: alpha(@text_color, 0.08); }
 #suggestions row:selected { background: alpha(@text_color, 0.16); color: @text_color; }
+
+
+/* Menus and popups look like the dropdown in Settings */
+menu, popover.background, #site-info, #downloads-popup {
+    background: @menu_bg; color: @text_color; border: 1px solid @border_color; border-radius: 8px; }
+menu { padding: 4px; }
+menu menuitem { padding: 8px 12px; border-radius: 6px; color: @text_color; }
+menu menuitem:hover { background: alpha(@text_color, 0.10); color: @text_color; }
+menu menuitem:disabled, menu menuitem:disabled label { color: @disabled_color; }
+menu separator { background: @border_color; min-height: 1px; margin: 4px 6px; }
+
+/* Hints */
+tooltip, tooltip.background { background: @menu_bg; border: 1px solid @border_color;
+                              border-radius: 8px; box-shadow: none; text-shadow: none; }
+tooltip * { background: transparent; color: @text_color; }
+
+#site-info { box-shadow: 0 6px 16px rgba(0,0,0,0.3); }
+
+messagedialog.csd, messagedialog decoration { border-radius: 14px; }

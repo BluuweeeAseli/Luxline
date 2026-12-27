@@ -8,7 +8,10 @@ use webkit2gtk::{UserContentInjectedFrames, UserScript, UserScriptInjectionTime}
 const MAX_AGE: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 
 // (name, update address, copy built into the app; empty = downloaded when enabled)
-pub(super) const LISTS: [(&str, &str, &str); 7] = [
+pub(super) const LISTS: [(&str, &str, &str); 9] = [
+    ("uprivacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", ""),
+    ("peterlowe",
+        "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&mimetype=plaintext", ""),
     (
         "easylist",
         "https://easylist.to/easylist/easylist.txt",
@@ -47,7 +50,9 @@ pub(super) const LISTS: [(&str, &str, &str); 7] = [
 ];
 
 // (name, title, enabled by default)
-pub(super) const TITLES: [(&str, &str, bool); 7] = [
+pub(super) const TITLES: [(&str, &str, bool); 9] = [
+    ("uprivacy", "uBlock Origin privacy filters", true),
+    ("peterlowe", "Ad and tracking servers (Peter Lowe)", true),
     ("easylist", "Ad blocker (EasyList)", true),
     ("easyprivacy", "Tracker blocker (EasyPrivacy)", true),
     ("ublock", "uBlock Origin filters", true),

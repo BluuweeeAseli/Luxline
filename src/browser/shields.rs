@@ -347,6 +347,7 @@ impl Browser {
                 _ => CookieAcceptPolicy::NoThirdParty,
             });
         }
+        self.apply_dns(engine);
         let Some(manager) = engine.user_content_manager() else {
             return;
         };

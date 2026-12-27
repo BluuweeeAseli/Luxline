@@ -92,22 +92,5 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
         content.pack_start(&certificate_details(certificate), false, false, 0);
     }
 
-    let popover = gtk::Popover::new(Some(entry));
-    popover.set_widget_name("site-info");
-    popover.set_pointing_to(&entry.icon_area(gtk::EntryIconPosition::Primary));
-    popover.set_position(gtk::PositionType::Bottom);
-    popover.add(&content);
-
-    // Keep the lock icon highlighted while the popup is open
-    entry.style_context().add_class("site-open");
-    let owner = entry.clone();
-    popover.connect_closed(move |popover| {
-        owner.style_context().remove_class("site-open");
-        let popover = popover.clone();
-        // Free the popover after GTK has finished closing it
-        glib::idle_add_local_once(move || unsafe { popover.destroy() });
-    });
-
-    content.show_all();
-    popover.popup();
+    super::panel::open(engine, entry, &content, false, "site-open");
 }

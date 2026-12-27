@@ -1,6 +1,6 @@
 [package]
 name = "luxline"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "A lightweight web browser built with Rust, GTK, and WebKit"
 license = "MIT"
@@ -9,7 +9,6 @@ license = "MIT"
 adblock = { version = "0.13", features = ["content-blocking"] }
 gtk = "0.19"
 serde_json = "1.0.157"
-tao = "0.38"
 ureq = "3"
 webkit2gtk = "=3.1.0"
 webkit2gtk-sys = { version = "=3.1.0", features = ["v2_24"] }

@@ -19,7 +19,7 @@ impl Theme {
             gtk::StyleContext::add_provider_for_screen(
                 &screen,
                 &css,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
             );
         }
         let portal = gio::DBusProxy::for_bus_sync(
@@ -116,6 +116,14 @@ impl Theme {
 // The empty page follows the theme; websites stay white so their text is readable
 pub fn page_color(url: &str, dark: bool) -> gtk::gdk::RGBA {
     let blank = url.is_empty() || url == "about:blank";
-    let v = if blank && dark { 61.0 / 255.0 } else { 1.0 };
+    let v = if !dark {
+        1.0
+    } else if url.starts_with("luxline://") {
+        30.0 / 255.0
+    } else if blank {
+        61.0 / 255.0
+    } else {
+        1.0
+    };
     gtk::gdk::RGBA::new(v, v, v, 1.0)
 }

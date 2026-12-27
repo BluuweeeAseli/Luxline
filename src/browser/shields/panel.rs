@@ -16,16 +16,38 @@ use webkit2gtk::{
 const FINGERPRINT: &str = r#"
 (() => {
   Object.defineProperty(Navigator.prototype, "hardwareConcurrency", { get: () => 4 });
+  const seed = Math.floor(Math.random() * 2147483646) + 1;
+  const noise = data => {
+    let x = seed;
+    for (let i = 0; i < data.length; i += 4) {
+      x = (x * 48271) % 2147483647;
+      if (x % 97 === 0) data[i] ^= 1;
+    }
+  };
   const read = CanvasRenderingContext2D.prototype.getImageData;
   CanvasRenderingContext2D.prototype.getImageData = function (...args) {
     const image = read.apply(this, args);
-    for (let i = 0; i < image.data.length; i += 997 * 4) image.data[i] ^= 1;
+    noise(image.data);
     return image;
   };
-  const get = WebGLRenderingContext.prototype.getParameter;
-  WebGLRenderingContext.prototype.getParameter = function (name) {
-    return name === 37445 || name === 37446 ? "Generic" : get.call(this, name);
+  const copy = canvas => {
+    if (!canvas.width || !canvas.height) return canvas;
+    const other = document.createElement("canvas");
+    other.width = canvas.width;
+    other.height = canvas.height;
+    const context = other.getContext("2d");
+    context.drawImage(canvas, 0, 0);
+    const image = read.call(context, 0, 0, other.width, other.height);
+    noise(image.data);
+    context.putImageData(image, 0, 0);
+    return other;
   };
+  for (const name of ["toDataURL", "toBlob"]) {
+    const original = HTMLCanvasElement.prototype[name];
+    HTMLCanvasElement.prototype[name] = function (...args) {
+      return original.apply(copy(this), args);
+    };
+  }
 })();
 "#;
 
@@ -233,29 +255,11 @@ impl Browser {
         }
         content.add(&hint);
 
-        let popover = gtk::Popover::new(Some(&self.address_bar));
-        popover.set_widget_name("site-info");
-        popover.set_pointing_to(
-            &self
-                .address_bar
-                .icon_area(gtk::EntryIconPosition::Secondary),
-        );
-        popover.set_position(gtk::PositionType::Bottom);
-        popover.add(&content);
-        let (b, p) = (self.clone(), popover.clone());
+        let b = self.clone();
         filters.connect_clicked(move |_| {
-            p.popdown();
+            crate::ui::panel::close();
             b.open_settings("filters");
         });
-        // Keep the shield highlighted while the panel is open
-        self.address_bar.style_context().add_class("shields-open");
-        let entry = self.address_bar.clone();
-        popover.connect_closed(move |popover| {
-            entry.style_context().remove_class("shields-open");
-            let popover = popover.clone();
-            glib::idle_add_local_once(move || unsafe { popover.destroy() });
-        });
-        content.show_all();
-        popover.popup();
+        crate::ui::panel::open(&engine, &self.address_bar, &content, true, "shields-open");
     }
 }
