@@ -11,13 +11,16 @@
 ## Features
 
 - **Tabs**: pin, duplicate, mute, reopen closed tabs, move to a new window
-- **Address bar**: suggestions from bookmarks and history, 7 search engines
-- **Shields**: ad and tracker blocking with per-site controls and filter lists
+- **Address bar**: suggestions from bookmarks and history, 7 search engines, with a separate choice for private windows
+- **Shields**: ad and tracker blocking with per-site controls, filter lists, and canvas fingerprinting protection
+- **HTTPS-only mode** (on by default): warns before opening an insecure site
+- **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, or a custom provider
+- **Sandboxed web pages**
 - **History, bookmarks, and downloads** with download progress
 - **Private window** that keeps no history
 - **Site information** with certificate details
-- **Personalization**: light and dark theme, custom New Tab background
-- **Settings page** for Shields, privacy, and downloads
+- **Personalization**: light and dark theme, rounded corners that follow your GTK theme, custom New Tab background
+- **Settings page** for Shields, privacy and security, search engines, and downloads
 
 Shields is basic: some ads, including video ads, may still appear.
 
@@ -68,5 +71,6 @@ cargo run --release
 
 Luxline uses EasyList, EasyPrivacy, and Fanboy's lists (https://easylist.to),
 uBlock Origin filters (https://github.com/uBlockOrigin/uAssets), and
-ABPindo (https://github.com/ABPindo/indonesianadblockrules).
+ABPindo (https://github.com/ABPindo/indonesianadblockrules), and
+Peter Lowe's ad and tracking server list (https://pgl.yoyo.org/adservers/).
 They remain under their own licenses.

@@ -11,13 +11,16 @@
 ## Fitur
 
 - **Tab**: pin, duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
-- **Input URL**: saran dari bookmark dan history, 7 search engine
-- **Shields**: blokir iklan dan pelacak, dengan pengaturan per situs dan daftar filter
+- **Input URL**: saran dari bookmark dan history, 7 search engine, dengan pilihan terpisah untuk private window
+- **Shields**: blokir iklan dan pelacak, dengan pengaturan per situs, daftar filter, dan perlindungan canvas fingerprinting
+- **Mode HTTPS-only** (aktif secara bawaan): memberi peringatan sebelum membuka situs yang tidak aman
+- **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, atau provider sendiri
+- **Halaman web dalam sandbox**
 - **History, bookmark, dan download** lengkap dengan progress
 - **Private window** tanpa menyimpan history
 - **Informasi situs** beserta detail sertifikat
-- **Personalisasi**: tema terang dan gelap, background New Tab
-- **Halaman Settings** untuk Shields, privasi, dan download
+- **Personalisasi**: tema terang dan gelap, sudut membulat mengikuti tema GTK, background New Tab
+- **Halaman Settings** untuk Shields, privasi dan keamanan, search engine, dan download
 
 Shields masih dasar: sebagian iklan, termasuk iklan video, mungkin masih muncul.
 
@@ -68,5 +71,6 @@ cargo run --release
 
 Luxline memakai EasyList, EasyPrivacy, dan daftar Fanboy (https://easylist.to),
 filter uBlock Origin (https://github.com/uBlockOrigin/uAssets), serta
-ABPindo (https://github.com/ABPindo/indonesianadblockrules).
+ABPindo (https://github.com/ABPindo/indonesianadblockrules), dan
+daftar server iklan dan pelacak Peter Lowe (https://pgl.yoyo.org/adservers/).
 Semuanya tetap mengikuti lisensi masing-masing.
