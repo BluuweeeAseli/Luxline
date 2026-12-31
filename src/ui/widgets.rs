@@ -37,3 +37,31 @@ pub fn draggable(widget: &impl IsA<gtk::Widget>, window: &gtk::ApplicationWindow
     area.show();
     area
 }
+
+// One clickable row of a panel: icon, text, and something on the right
+pub fn menu_row(
+    icon: Option<&gtk::Image>,
+    text: &str,
+    end: Option<&gtk::Widget>,
+) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    if let Some(icon) = icon {
+        content.pack_start(icon, false, false, 0);
+    }
+    let label = gtk::Label::new(Some(text));
+    label.set_xalign(0.0);
+    label.set_max_width_chars(40);
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    content.pack_start(&label, true, true, 0);
+    if let Some(end) = end {
+        content.pack_end(end, false, false, 0);
+    }
+    let button = gtk::Button::new();
+    button.style_context().add_class("menu-row");
+    button.add(&content);
+    button
+}
+
+pub fn symbol(name: &str) -> gtk::Image {
+    gtk::Image::from_icon_name(Some(name), gtk::IconSize::Menu)
+}

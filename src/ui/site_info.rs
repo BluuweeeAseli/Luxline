@@ -1,5 +1,6 @@
+use super::widgets::{icon_button, menu_row, symbol};
 use gtk::{gio, glib, prelude::*};
-use webkit2gtk::WebViewExt;
+use webkit2gtk::{WebViewExt, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
 
 pub fn show_icon(entry: &gtk::Entry, url: &str, dark: bool) {
     let position = gtk::EntryIconPosition::Primary;
@@ -53,7 +54,72 @@ fn certificate_details(certificate: &gio::TlsCertificate) -> gtk::Expander {
     expander
 }
 
-pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
+// Sub-page with a back row on top
+fn subpage(stack: &gtk::Stack, name: &str, title: &str) -> gtk::Box {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let back = menu_row(Some(&symbol("go-previous-symbolic")), title, None);
+    let s = stack.clone();
+    back.connect_clicked(move |_| s.set_visible_child_name("main"));
+    page.add(&back);
+    stack.add_named(&page, name);
+    page
+}
+
+fn link(icon: &str, text: &str) -> gtk::Button {
+    let arrow = symbol("go-next-symbolic");
+    menu_row(Some(&symbol(icon)), text, Some(arrow.upcast_ref()))
+}
+
+// Data is stored per domain, which also covers its subdomains
+fn belongs_to(host: &str, domain: &str) -> bool {
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
+// Fill the "Cookies and site data" page with what is stored for this host
+fn load_site_data(page: &gtk::Box, engine: &webkit2gtk::WebView, host: &str) {
+    let status = label("Checking…");
+    status.style_context().add_class("panel-text");
+    let delete = gtk::Button::with_label("Delete data");
+    delete.set_no_show_all(true);
+    page.add(&status);
+    page.add(&delete);
+    let Some(manager) = engine.website_data_manager() else {
+        status.set_text("Site data is not available");
+        return;
+    };
+    let host = host.to_string();
+    let m = manager.clone();
+    manager.fetch(WebsiteDataTypes::ALL, gio::Cancellable::NONE, move |result| {
+        let found: Vec<_> = result
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|data| data.name().is_some_and(|name| belongs_to(&host, &name)))
+            .collect();
+        if found.is_empty() {
+            status.set_text("This site has not stored any data");
+            return;
+        }
+        let names: Vec<String> = found.iter().filter_map(|d| d.name()).map(Into::into).collect();
+        status.set_text(&format!(
+            "Stored data for {}. Deleting it may sign you out.",
+            names.join(", ")
+        ));
+        delete.show();
+        delete.connect_clicked(move |button| {
+            let data: Vec<_> = found.iter().collect();
+            m.remove(WebsiteDataTypes::ALL, &data, gio::Cancellable::NONE, |result| {
+                if let Err(e) = result {
+                    eprintln!("Failed to delete site data: {e}");
+                }
+            });
+            status.set_text("Site data deleted");
+            button.hide();
+        });
+    });
+}
+
+// `site_settings` opens the settings of this site (the Shields panel)
+pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView, site_settings: impl Fn() + 'static) {
     let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
     let host = url
         .split("://")
@@ -62,35 +128,87 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView) {
         .filter(|host| !host.is_empty())
         .unwrap_or(&url);
     let info = engine.tls_info();
+    let secure = url.starts_with("https://") && info.as_ref().is_some_and(|i| i.1.is_empty());
+    let local = url.starts_with("luxline://");
 
-    let status = if url.starts_with("https://") {
-        match &info {
-            Some((_, errors)) if errors.is_empty() => "Connection is secure",
-            Some(_) => "There is a problem with this certificate",
-            None => "Certificate information is not available",
-        }
+    let status = if local {
+        "You're viewing a secure Luxline page"
+    } else if secure {
+        "Connection is secure"
+    } else if url.starts_with("https://") {
+        "There is a problem with this certificate"
     } else if url.starts_with("http://") {
-        "Connection is not secure. Do not enter passwords or card numbers."
+        "Connection is not secure"
     } else {
         "This is a local or internal page"
     };
 
-    let local = url.starts_with("luxline://");
-    let host = if local { "Luxline" } else { host };
-    let status = if local {
-        "You're viewing a secure Luxline page"
-    } else {
-        status
-    };
+    let stack = gtk::Stack::new();
+    stack.set_vhomogeneous(false);
+    let main = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    stack.add_named(&main, "main");
 
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    content.set_border_width(12);
-    content.set_size_request(280, -1);
-    content.pack_start(&label(host), false, false, 0);
-    content.pack_start(&label(status), false, false, 0);
-    if let Some((certificate, _)) = &info {
-        content.pack_start(&certificate_details(certificate), false, false, 0);
+    // Header: site name and close button
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let title = label(if local { "Luxline" } else { host });
+    title.style_context().add_class("panel-title");
+    header.pack_start(&title, true, true, 0);
+    let close = icon_button("window-close-symbolic", "Close");
+    close.style_context().add_class("menu-row"); // flat, like the rows
+    close.connect_clicked(|_| {
+        glib::idle_add_local_once(super::panel::close);
+    });
+    header.pack_end(&close, false, false, 0);
+    main.add(&header);
+
+    if local || !url.starts_with("http") {
+        let text = label(status);
+        text.style_context().add_class("panel-text");
+        main.add(&text);
+    } else {
+        let icon = if secure { "channel-secure-symbolic" } else { "channel-insecure-symbolic" };
+        let connection = link(icon, status);
+        let s = stack.clone();
+        connection.connect_clicked(move |_| s.set_visible_child_name("connection"));
+        main.add(&connection);
+
+        let page = subpage(&stack, "connection", "Connection");
+        let text = label(if secure {
+            "Information you send to this site, such as passwords, is encrypted."
+        } else {
+            "Do not enter passwords or card numbers on this page."
+        });
+        text.style_context().add_class("panel-text");
+        page.add(&text);
+        if let Some((certificate, _)) = &info {
+            page.add(&certificate_details(certificate));
+        }
+
+        let cookies = link("drive-harddisk-symbolic", "Cookies and site data");
+        let data_page = subpage(&stack, "cookies", "Cookies and site data");
+        let (s, engine, name) = (stack.clone(), engine.clone(), host.split(':').next().unwrap_or(host).to_string());
+        let loaded = std::cell::Cell::new(false);
+        cookies.connect_clicked(move |_| {
+            if !loaded.replace(true) {
+                load_site_data(&data_page, &engine, &name);
+                data_page.show_all();
+            }
+            s.set_visible_child_name("cookies");
+        });
+        main.add(&cookies);
+
+        let settings = link("emblem-system-symbolic", "Site settings");
+        let open = std::rc::Rc::new(site_settings);
+        settings.connect_clicked(move |_| {
+            let open = open.clone();
+            glib::idle_add_local_once(move || open());
+        });
+        main.add(&settings);
     }
 
-    super::panel::open(engine, entry, &content, false, "site-open");
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.style_context().add_class("panel-menu");
+    content.set_size_request(300, -1);
+    content.add(&stack);
+    super::panel::open(entry, &content, false, "site-open");
 }

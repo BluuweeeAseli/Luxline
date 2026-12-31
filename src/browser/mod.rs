@@ -6,8 +6,10 @@ mod history_page;
 mod lists;
 mod dns;
 mod https;
+mod pinned;
 mod settings_page;
 mod shields;
+mod sleep;
 mod tab_icon;
 mod tab_menu;
 mod tabs;
@@ -51,6 +53,7 @@ pub struct Browser {
     closed: Rc<RefCell<Vec<String>>>,
     downloads_popup: DownloadsPopup,
     shields: Rc<shields::Shields>,
+    https: Rc<https::Https>,
     counter: Rc<RefCell<Option<std::sync::mpsc::Sender<counter::Check>>>>,
 }
 
@@ -66,6 +69,7 @@ impl Browser {
         Browser {
             counter: Rc::default(),
             shields: Rc::default(),
+            https: Rc::default(),
             downloads_popup: toolbar.downloads.clone(),
             window,
             strip: titlebar.strip.clone(),
@@ -131,7 +135,8 @@ impl Browser {
 
     pub fn show_site_info(&self) {
         if let Some(engine) = self.current_engine() {
-            site_info::show(&self.address_bar, &engine);
+            let browser = self.clone();
+            site_info::show(&self.address_bar, &engine, move || browser.show_shields());
         }
     }
 
@@ -218,12 +223,16 @@ impl Browser {
     }
 
     pub fn on_tab_switched(&self) {
-        crate::ui::panel::close();
+        crate::ui::panel::close_for_tab_switch();
         let Some(current) = self.stack.visible_child() else {
             return;
         };
-        for tab in self.tabs.borrow().iter() {
+        for tab in self.tabs.borrow_mut().iter_mut() {
             let style = tab.button.style_context();
+            // Inactivity is counted from the moment a tab is left
+            if style.has_class("active") {
+                tab.last_active = std::time::Instant::now();
+            }
             if tab.page.upcast_ref::<gtk::Widget>() == &current {
                 style.add_class("active");
             } else {
@@ -233,6 +242,7 @@ impl Browser {
         let Some(index) = self.index_of(&current) else {
             return;
         };
+        self.wake(index);
         let (engine, focused, (start, end)) = {
             let tabs = self.tabs.borrow();
             let tab = &tabs[index];
@@ -267,7 +277,7 @@ impl Browser {
             tab.draft = None;
             search
         };
-        engine.load_uri(&normalize_url(text, ENGINES[search].url));
+        engine.load_uri(&self.upgrade_url(normalize_url(text, ENGINES[search].url)));
         engine.grab_focus();
     }
 

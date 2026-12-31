@@ -260,6 +260,6 @@ impl Browser {
             crate::ui::panel::close();
             b.open_settings("filters");
         });
-        crate::ui::panel::open(&engine, &self.address_bar, &content, true, "shields-open");
+        crate::ui::panel::open(&self.address_bar, &content, true, "shields-open");
     }
 }

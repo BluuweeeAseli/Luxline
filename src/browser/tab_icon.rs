@@ -8,6 +8,8 @@ use std::{
 };
 use webkit2gtk::WebViewExt;
 
+const INTRO_MS: u64 = 450;
+
 #[derive(Clone)]
 pub(super) struct TabIcon {
     pub(super) area: gtk::DrawingArea,
@@ -15,6 +17,8 @@ pub(super) struct TabIcon {
     loading: Rc<Cell<bool>>,
     angle: Rc<Cell<f64>>,
     ticking: Rc<Cell<bool>>, // true while the animation timer runs
+    intro: Rc<Cell<bool>>,   // short animation of a new tab
+    asleep: Rc<Cell<bool>>,  // grey icon that no longer follows the page
 }
 
 // System icon for Luxline's own pages, colored to match the theme
@@ -56,24 +60,29 @@ impl TabIcon {
             loading: Rc::default(),
             angle: Rc::default(),
             ticking: Rc::default(),
+            intro: Rc::default(),
+            asleep: Rc::default(),
         };
         icon.area.set_size_request(18, 18);
         icon.area.set_valign(gtk::Align::Center);
 
         let (pixbuf, loading, angle) =
             (icon.pixbuf.clone(), icon.loading.clone(), icon.angle.clone());
+        let asleep = icon.asleep.clone();
         icon.area.connect_draw(move |area, cr| {
             if let Some(pixbuf) = pixbuf.borrow().as_ref() {
                 cr.set_source_pixbuf(pixbuf, 1.0, 1.0);
-                let _ = cr.paint();
+                let _ = cr.paint_with_alpha(if asleep.get() { 0.55 } else { 1.0 });
                 return glib::Propagation::Proceed;
             }
             let color = area.style_context().color(area.state_flags());
-            cr.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+            let alpha = if asleep.get() { 0.4 } else { color.alpha() };
+            cr.set_source_rgba(color.red(), color.green(), color.blue(), alpha);
             cr.set_line_width(1.1);
             if loading.get() {
                 globe(cr, 4.5);
-                cr.set_source_rgb(0.23, 0.51, 0.96);
+                // Text color, slightly soft: off-white on dark themes
+                cr.set_source_rgba(color.red(), color.green(), color.blue(), 0.85);
                 cr.set_line_width(1.8);
                 cr.arc(9.0, 9.0, 7.8, angle.get(), angle.get() + 1.4 * PI);
                 let _ = cr.stroke();
@@ -87,11 +96,17 @@ impl TabIcon {
 
     // Choose what to show from the current state of the page
     pub(super) fn update(&self, engine: &webkit2gtk::WebView, dark: bool) {
+        if self.asleep.get() {
+            return;
+        }
         let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
         let blank = url.is_empty() || url == "about:blank";
         let local = page_icon(&url, dark);
-        let loading = !blank && local.is_none() && engine.is_loading();
-        let pixbuf = if blank {
+        let intro = self.intro.get();
+        let loading = intro || (!blank && local.is_none() && engine.is_loading());
+        let pixbuf = if intro {
+            None
+        } else if blank {
             assets::tab_icon(dark)
         } else if local.is_some() {
             local
@@ -112,6 +127,38 @@ impl TabIcon {
             self.animate();
         }
         self.area.queue_draw();
+    }
+
+    pub(super) fn intro(&self, engine: &webkit2gtk::WebView, dark: Rc<Cell<bool>>) {
+        self.intro.set(true);
+        self.update(engine, dark.get());
+        let (icon, engine) = (self.clone(), engine.clone());
+        glib::timeout_add_local_once(Duration::from_millis(INTRO_MS), move || {
+            icon.intro.set(false);
+            icon.update(&engine, dark.get());
+        });
+    }
+
+    // Keep the current icon, in grey
+    pub(super) fn sleep(&self) {
+        self.asleep.set(true);
+        self.loading.set(false);
+        let mut pixbuf = self.pixbuf.borrow_mut();
+        let grey = pixbuf.as_ref().and_then(|color| {
+            let grey = color.copy()?;
+            color.saturate_and_pixelate(&grey, 0.0, false);
+            Some(grey)
+        });
+        if grey.is_some() {
+            *pixbuf = grey;
+        }
+        drop(pixbuf);
+        self.area.queue_draw();
+    }
+
+    pub(super) fn wake(&self, engine: &webkit2gtk::WebView, dark: bool) {
+        self.asleep.set(false);
+        self.update(engine, dark);
     }
 
     fn animate(&self) {

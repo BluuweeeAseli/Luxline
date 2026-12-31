@@ -1,17 +1,23 @@
 use super::counter;
 use super::downloads;
+use super::pinned;
+use super::sleep;
 use super::{Browser, history_page, tab_icon::TabIcon};
 use crate::navigation::is_private;
 use crate::ui::{theme::page_color, widgets::icon_button};
 use crate::{background, history};
 use gtk::prelude::*;
 use std::time::Duration;
-use webkit2gtk::{LoadEvent, WebContextExt, WebViewExt};
-use wry::{WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
+use webkit2gtk::{
+    LoadEvent, PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt,
+    URIRequestExt, WebContextExt, WebViewExt,
+};
+use wry::{NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
 const BLANK_PAGE: &str = "<html><body></body></html>";
 const ANIMATION_MS: u32 = 180;
-const ICON_GAP: i32 = 10; // left edge, icon to title, and both sides of a pinned tab
+const ICON_GAP: i32 = 10; // left edge and icon to title
+const TAB_HEIGHT: i32 = 32; // a pinned tab is this wide too, so it is square
 
 // One tab = one GTK container holding one webview
 pub(super) struct Tab {
@@ -24,6 +30,7 @@ pub(super) struct Tab {
     title: gtk::Label,
     close_button: gtk::Button,
     pub(super) pinned: bool,
+    pub(super) restored_url: Option<String>, // saved address, until it has loaded
     // Address bar state of this tab
     pub(super) draft: Option<String>,
     pub(super) address_focused: bool,
@@ -31,20 +38,121 @@ pub(super) struct Tab {
     pub(super) search: Option<usize>, // search engine locked to this tab
     anim: Option<i32>,                // current width while pinning or unpinning
     pub(super) blocked: std::collections::HashSet<String>,
+    pub(super) last_active: std::time::Instant,
+    pub(super) sleeping: bool,
+    pub(super) group: usize, // tabs that may share one page process
 }
 
 impl Browser {
     pub fn new_tab(&self) {
         if let Err(e) = self.open_tab(None) {
             eprintln!("Failed to open tab: {e}");
+            return;
+        }
+        // Short loading animation while the tab slides in
+        let tabs = self.tabs.borrow();
+        if let Some(tab) = tabs.last() {
+            tab.icon.intro(&tab.webview.webview(), self.dark.clone());
         }
     }
 
     // Open a new tab. `url = None` means an empty tab.
     pub fn open_tab(&self, url: Option<String>) -> wry::Result<()> {
+        // Addresses opened by the app are upgraded before the first request
+        let url = url.map(|url| self.upgrade_url(url));
+        self.create_tab(url, None).map(|_| ())
+    }
+
+    // Bring back the pinned tabs, then open the first normal tab. Addresses
+    // load once the HTTPS rules are active
+    pub fn open_first_tab(&self, url: Option<String>) -> wry::Result<()> {
+        let mut pending = Vec::new();
+        for saved in pinned::load() {
+            let engine = self.create_tab(None, None)?;
+            let index = self.tabs.borrow().len() - 1;
+            if let Some(tab) = self.tabs.borrow_mut().get_mut(index) {
+                tab.restored_url = Some(saved.clone());
+                tab.address_focused = false;
+            }
+            self.set_pinned(index, true);
+            pending.push((engine, saved));
+        }
+        let engine = self.create_tab(None, None)?;
+        if let Some(url) = url {
+            // There is a page to show, so the address bar must not take the focus
+            if let Some(tab) = self.tabs.borrow_mut().last_mut() {
+                tab.address_focused = false;
+            }
+            engine.grab_focus();
+            pending.push((engine, url));
+        }
+        self.watch_inactive_tabs();
+        self.build_https_filter(move |browser| {
+            for (engine, url) in pending {
+                engine.load_uri(&browser.upgrade_url(url));
+            }
+        });
+        Ok(())
+    }
+
+    // Move a tab to the pinned or normal group; returns its new position
+    fn set_pinned(&self, index: usize, pinned: bool) {
+        let mut tabs = self.tabs.borrow_mut();
+        let mut tab = tabs.remove(index);
+        tab.pinned = pinned;
+        let style = tab.button.style_context();
+        if pinned {
+            style.add_class("pinned");
+        } else {
+            style.remove_class("pinned");
+        }
+        let (from, to) = if pinned {
+            (&self.normal_box, &self.pinned_box)
+        } else {
+            (&self.pinned_box, &self.normal_box)
+        };
+        from.remove(&tab.revealer);
+        to.pack_start(&tab.revealer, false, false, 0);
+        if !pinned {
+            to.reorder_child(&tab.revealer, 0);
+        }
+        let pinned_count = tabs.iter().filter(|t| t.pinned).count();
+        tabs.insert(pinned_count, tab);
+    }
+
+    // Remember which pages are pinned for the next start
+    pub(super) fn save_pinned(&self) {
+        let Ok(tabs) = self.tabs.try_borrow() else {
+            return;
+        };
+        let urls: Vec<String> = tabs
+            .iter()
+            .filter(|t| t.pinned)
+            .filter_map(|t| {
+                let current = t.webview.webview().uri().map(|u| u.to_string());
+                current
+                    .filter(|u| !u.is_empty() && u != "about:blank")
+                    .or_else(|| t.restored_url.clone())
+            })
+            .collect();
+        pinned::save(&urls);
+    }
+
+    // `opener` is set when a page asks for a new tab; WebKit then loads it itself
+    fn create_tab(
+        &self,
+        url: Option<String>,
+        opener: Option<&webkit2gtk::WebView>,
+    ) -> wry::Result<webkit2gtk::WebView> {
         self.save_address_state();
+        let group = opener
+            .and_then(|opener| {
+                let tabs = self.tabs.borrow();
+                tabs.iter().find(|t| &t.webview.webview() == opener).map(|t| t.group)
+            })
+            .unwrap_or_else(sleep::new_group);
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let is_empty = url.is_none();
+        let is_empty = url.is_none() && opener.is_none();
         let start_url = url.clone().unwrap_or_else(|| "about:blank".into());
 
         let webview = {
@@ -55,16 +163,34 @@ impl Browser {
                 .with_incognito(is_private())
                 .with_initialization_script(counter::SCRIPT)
                 .with_ipc_handler(move |request| browser.on_page_message(&source, request.body()));
-            let builder = match url {
-                Some(url) => builder.with_url(url),
-                None => builder.with_html(BLANK_PAGE),
+            let browser = self.clone();
+            let builder = builder.with_new_window_req_handler(move |url, features| {
+                browser.open_from_page(&url, &features.opener.webview)
+            });
+            let builder = match (url, opener) {
+                (_, Some(opener)) => builder.with_related_view(opener.clone()),
+                (Some(url), None) => builder.with_url(url),
+                (None, None) => builder.with_html(BLANK_PAGE),
             };
             builder.build_gtk(&page)?
         };
         let engine = webview.webview();
         self.connect_context_menu(&engine);
         self.connect_https_only(&engine);
-        history_page::register(&engine, &self.downloads_popup);
+        // A related view shares its context, which is already being watched
+        if opener.is_none() {
+            history_page::register(&engine, &self.downloads_popup);
+        }
+        // window.close() from a page that a script opened
+        let (browser, closing) = (self.clone(), page.clone());
+        engine.connect_close(move |_| {
+            let (browser, closing) = (browser.clone(), closing.clone());
+            gtk::glib::idle_add_local_once(move || browser.close_tab(closing.upcast_ref()));
+        });
+        // Lets a popup that only served a download close itself afterwards
+        if opener.is_some() {
+            downloads::mark_popup(&engine);
+        }
         downloads::allow(&engine);
         self.apply_shields(&engine);
         engine.set_background_color(&page_color(&start_url, self.dark.get()));
@@ -76,7 +202,7 @@ impl Browser {
         // Tab: icon + title + close button
         let button = gtk::EventBox::new(); // EventBox lets a plain box receive clicks
         button.style_context().add_class("tab");
-        button.set_size_request(32, 32);
+        button.set_size_request(TAB_HEIGHT, TAB_HEIGHT);
         button.set_valign(gtk::Align::Center);
         button.set_margin_top(4);
         button.set_margin_bottom(4);
@@ -146,6 +272,10 @@ impl Browser {
 
         let (tab_title, tab_button) = (title.clone(), button.clone());
         engine.connect_title_notify(move |engine| {
+            // Ending the page process must not rename a sleeping tab
+            if tab_button.style_context().has_class("sleeping") {
+                return;
+            }
             let text = engine.title().map(|t| t.to_string()).unwrap_or_default();
             let text = if text.is_empty() { "New Tab" } else { &text };
             tab_title.set_text(text);
@@ -161,12 +291,34 @@ impl Browser {
             if browser.is_current(engine) {
                 browser.refresh_toolbar(engine);
             }
+            browser.save_pinned(); // a pinned tab may have moved to another page
+        });
+
+        // The server has answered but the document is not parsed yet: the last
+        // moment to set this site's rules (load events arrive too late for that)
+        let browser = self.clone();
+        engine.connect_decide_policy(move |engine, decision, kind| {
+            let url = decision
+                .downcast_ref::<ResponsePolicyDecision>()
+                .filter(|_| kind == PolicyDecisionType::Response)
+                .filter(|response| response.is_main_frame_main_resource()) // skip frames
+                .and_then(|response| response.request())
+                .and_then(|request| request.uri());
+            if let Some(url) = url {
+                browser.apply_page_rules(engine, &url);
+            }
+            false
         });
 
         let browser = self.clone();
         engine.connect_load_changed(move |engine, event| {
             if event == LoadEvent::Started {
                 browser.reset_blocked(engine);
+            }
+            // Content filters also cover requests made while loading
+            if matches!(event, LoadEvent::Started | LoadEvent::Redirected) {
+                let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
+                browser.apply_page_rules(engine, &url);
             }
             if event == LoadEvent::Finished {
                 browser.apply_shields(engine);
@@ -193,18 +345,37 @@ impl Browser {
             title,
             close_button,
             pinned: false,
+            restored_url: None,
             draft: None,
             address_focused: is_empty, // empty tab: ready to type right away
             selection: (0, 0),
             search: None,
             anim: None,
+            last_active: std::time::Instant::now(),
+            sleeping: false,
+            group,
         });
         self.stack.add(&page);
         page.show_all();
         self.stack.set_visible_child(&page);
         revealer.set_reveal_child(true);
         self.schedule_resize();
-        Ok(())
+        Ok(engine)
+    }
+
+    // target="_blank" links and window.open()
+    fn open_from_page(&self, url: &str, opener: &webkit2gtk::WebView) -> NewWindowResponse {
+        // Websites must not open Luxline's own pages
+        if url.starts_with("luxline:") && !Self::url_of(opener).starts_with("luxline:") {
+            return NewWindowResponse::Deny;
+        }
+        match self.create_tab(None, Some(opener)) {
+            Ok(webview) => NewWindowResponse::Create { webview },
+            Err(e) => {
+                eprintln!("Failed to open tab: {e}");
+                NewWindowResponse::Deny
+            }
+        }
     }
 
     // Wait for GTK to finish its layout before changing sizes
@@ -218,7 +389,7 @@ impl Browser {
         let tabs = self.tabs.borrow();
         let pinned = tabs.iter().filter(|t| t.pinned).count() as i32;
         let normal = tabs.len() as i32 - pinned;
-        let pinned_size = 18 + 2 * ICON_GAP; // 18 = icon width
+        let pinned_size = TAB_HEIGHT;
         let free = self.strip.allocated_width() - 40 - pinned * (pinned_size + 4);
         (pinned_size, (free / normal.max(1) - 4).clamp(32, 190))
     }
@@ -236,7 +407,7 @@ impl Browser {
             // Layout follows the width on screen, so it changes smoothly
             let compact = size < 80;
             if tab.button.width_request() != size {
-                tab.button.set_size_request(size, 32);
+                tab.button.set_size_request(size, TAB_HEIGHT);
             }
             tab.title.set_visible(!compact);
             tab.close_button
@@ -250,7 +421,7 @@ impl Browser {
                 gtk::Align::Fill
             });
             let (start, end) = match (compact, tab.pinned) {
-                (true, true) => (0, 0), // centered, so both sides are ICON_GAP
+                (true, true) => (0, 0), // centered
                 (true, false) => (4, 4),
                 (false, _) => (ICON_GAP, 8),
             };
@@ -312,35 +483,18 @@ impl Browser {
         let Some(index) = self.index_of(page) else {
             return;
         };
-        let from_width = {
+        let (from_width, pinned) = {
             let mut tabs = self.tabs.borrow_mut();
-            if tabs[index].anim.is_some() {
+            let tab = &mut tabs[index];
+            if tab.anim.is_some() {
                 return; // already animating
             }
-            let mut tab = tabs.remove(index);
             let from_width = tab.button.allocated_width();
             tab.anim = Some(from_width);
-            tab.pinned = !tab.pinned;
-            let style = tab.button.style_context();
-            if tab.pinned {
-                style.add_class("pinned");
-            } else {
-                style.remove_class("pinned");
-            }
-            let (from, to) = if tab.pinned {
-                (&self.normal_box, &self.pinned_box)
-            } else {
-                (&self.pinned_box, &self.normal_box)
-            };
-            from.remove(&tab.revealer);
-            to.pack_start(&tab.revealer, false, false, 0);
-            if !tab.pinned {
-                to.reorder_child(&tab.revealer, 0);
-            }
-            let pinned_count = tabs.iter().filter(|t| t.pinned).count();
-            tabs.insert(pinned_count, tab);
-            from_width
+            (from_width, !tab.pinned)
         };
+        self.set_pinned(index, pinned);
+        self.save_pinned();
         self.resize_tabs();
         self.animate_width(page.clone(), from_width);
     }
@@ -391,6 +545,9 @@ impl Browser {
         }
         // The list must not be borrowed while GTK is running handlers
         let closed = self.tabs.borrow_mut().remove(index);
+        if closed.pinned {
+            self.save_pinned();
+        }
 
         if let Some(url) = closed
             .webview

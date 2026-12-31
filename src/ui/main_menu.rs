@@ -1,141 +1,104 @@
+// Menu behind the toolbar button. It is a panel, not a GTK menu: a GTK menu
+// grabs the mouse, which stops the hints of the other toolbar buttons
+use super::{panel, widgets::{menu_row, symbol}};
 use crate::{bookmarks, browser::Browser, history, navigation::is_private};
-use gtk::prelude::*;
+use gtk::{glib, prelude::*};
 
-// Menu row with its shortcut on the right
-fn item(label: &str, shortcut: &str) -> gtk::MenuItem {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 32);
+// Row that runs an action and closes the menu
+fn action(text: &str, shortcut: &str, browser: &Browser, run: impl Fn(&Browser) + 'static) -> gtk::Button {
     let keys = gtk::Label::new(Some(shortcut));
     keys.style_context().add_class("dim-label");
-    row.pack_start(&gtk::Label::new(Some(label)), false, false, 0);
-    row.pack_end(&keys, false, false, 0);
-    let item = gtk::MenuItem::new();
-    item.add(&row);
-    item
+    let row = menu_row(None, text, Some(keys.upcast_ref()));
+    let browser = browser.clone();
+    row.connect_clicked(move |_| {
+        panel::close();
+        run(&browser);
+    });
+    row
 }
 
-// Menu row for a page, long text ends with "..."
-fn page_item(text: &str, url: &str, browser: &Browser) -> gtk::MenuItem {
-    let label = gtk::Label::new(Some(text));
-    label.set_xalign(0.0);
-    label.set_max_width_chars(45);
-    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let entry = gtk::MenuItem::new();
-    entry.add(&label);
-    let (browser, url) = (browser.clone(), url.to_string());
-    entry.connect_activate(move |_| browser.navigate(&url));
-    entry
+// Row that switches to another page of the menu
+fn link(text: &str, stack: &gtk::Stack, page: &'static str) -> gtk::Button {
+    let arrow = symbol("go-next-symbolic");
+    let row = menu_row(None, text, Some(arrow.upcast_ref()));
+    let stack = stack.clone();
+    row.connect_clicked(move |_| stack.set_visible_child_name(page));
+    row
 }
 
-fn clear(menu: &gtk::Menu) {
-    for child in menu.children() {
-        menu.remove(&child);
+fn page(stack: &gtk::Stack, name: &str, back: Option<&str>) -> gtk::Box {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(title) = back {
+        let arrow = symbol("go-previous-symbolic");
+        let row = menu_row(Some(&arrow), title, None);
+        let stack = stack.clone();
+        row.connect_clicked(move |_| stack.set_visible_child_name("main"));
+        page.add(&row);
+        page.add(&gtk::Separator::new(gtk::Orientation::Horizontal));
     }
+    stack.add_named(&page, name);
+    page
 }
 
-fn fill_bookmarks(menu: &gtk::Menu, browser: &Browser) {
-    clear(menu);
+fn separator(page: &gtk::Box) {
+    page.add(&gtk::Separator::new(gtk::Orientation::Horizontal));
+}
+
+// Built each time, so bookmarks and history are current
+fn build(browser: &Browser) -> gtk::Box {
+    let stack = gtk::Stack::new();
+    stack.set_vhomogeneous(false);
+    let main = page(&stack, "main", None);
+    main.add(&action("New tab", "Ctrl+T", browser, |b| b.new_tab()));
+    main.add(&action("New window", "Ctrl+N", browser, |b| b.new_window(false)));
+    main.add(&action("New private window", "Ctrl+Shift+N", browser, |b| b.new_window(true)));
+    separator(&main);
+    main.add(&link("Bookmarks", &stack, "bookmarks"));
+
+    let saved = page(&stack, "bookmarks", Some("Bookmarks"));
     let urls = bookmarks::list();
     for url in &urls {
-        menu.append(&page_item(url, url, browser));
+        let target = url.clone();
+        saved.add(&action(url, "", browser, move |b| b.navigate(&target)));
     }
     if urls.is_empty() {
-        let empty = gtk::MenuItem::with_label("No bookmarks yet");
+        let empty = menu_row(None, "No bookmarks yet", None);
         empty.set_sensitive(false);
-        menu.append(&empty);
+        saved.add(&empty);
     }
-    menu.show_all();
-}
 
-fn fill_history(menu: &gtk::Menu, browser: &Browser) {
-    clear(menu);
-    let open = item("Open history page", "Ctrl+H");
-    let b = browser.clone();
-    open.connect_activate(move |_| b.open_history());
-    menu.append(&open);
-    menu.append(&gtk::SeparatorMenuItem::new());
-
-    for visit in history::list().into_iter().take(8) {
-        let text = if visit.title.is_empty() {
-            &visit.url
-        } else {
-            &visit.title
-        };
-        menu.append(&page_item(text, &visit.url, browser));
+    if !is_private() {
+        main.add(&action("Downloads", "Ctrl+J", browser, |b| b.open_downloads()));
+        main.add(&link("History", &stack, "history"));
+        let recent = page(&stack, "history", Some("History"));
+        recent.add(&action("Open history page", "Ctrl+H", browser, |b| b.open_history()));
+        separator(&recent);
+        for visit in history::list().into_iter().take(8) {
+            let text = if visit.title.is_empty() { &visit.url } else { &visit.title };
+            let target = visit.url.clone();
+            recent.add(&action(text, "", browser, move |b| b.navigate(&target)));
+        }
     }
-    menu.show_all();
+
+    separator(&main);
+    if !is_private() {
+        main.add(&action("Settings", "", browser, |b| b.open_settings("shields")));
+    }
+    main.add(&action("Exit", "", browser, |b| b.quit()));
+
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.style_context().add_class("panel-menu");
+    content.set_size_request(260, -1);
+    content.add(&stack);
+    content
 }
 
 pub fn attach(button: &gtk::Button, browser: &Browser) {
-    let menu = gtk::Menu::new();
-    menu.set_attach_widget(Some(button));
-
-    let new_tab = item("New tab", "Ctrl+T");
-    let new_window = item("New window", "Ctrl+N");
-    let private_window = item("New private window", "Ctrl+Shift+N");
-    let b = browser.clone();
-    new_tab.connect_activate(move |_| b.new_tab());
-    let b = browser.clone();
-    new_window.connect_activate(move |_| b.new_window(false));
-    let b = browser.clone();
-    private_window.connect_activate(move |_| b.new_window(true));
-
-    let bookmarks_item = gtk::MenuItem::with_label("Bookmarks");
-    let saved = gtk::Menu::new();
-    bookmarks_item.set_submenu(Some(&saved));
-    let history_item = gtk::MenuItem::with_label("History");
-    let recent = gtk::Menu::new();
-    history_item.set_submenu(Some(&recent));
-
-    menu.append(&new_tab);
-    menu.append(&new_window);
-    menu.append(&private_window);
-    menu.append(&gtk::SeparatorMenuItem::new());
-    menu.append(&bookmarks_item);
-    let downloads = item("Downloads", "Ctrl+J");
-    let b = browser.clone();
-    downloads.connect_activate(move |_| b.open_downloads());
-    if !is_private() {
-        menu.append(&downloads);
-    }
-
-    if !is_private() {
-        menu.append(&history_item);
-    }
-
-    menu.show_all();
-
-    menu.append(&gtk::SeparatorMenuItem::new());
-    let settings = item("Settings", "");
-    let b = browser.clone();
-    settings.connect_activate(move |_| b.open_settings("shields"));
-    if !is_private() {
-        menu.append(&settings);
-    }
-    let exit = item("Exit", "");
-    let b = browser.clone();
-    exit.connect_activate(move |_| b.quit());
-    menu.append(&exit);
-    menu.show_all();
-
-    // Read the lists again every time the menu opens
-    let b = browser.clone();
-    menu.connect_show(move |_| {
-        fill_bookmarks(&saved, &b);
-        fill_history(&recent, &b);
-    });
-
-    // Remove the leftover hover color when the menu closes
-    let owner = button.clone();
-    menu.connect_hide(move |_| {
-        owner.unset_state_flags(gtk::StateFlags::PRELIGHT | gtk::StateFlags::ACTIVE);
-    });
-
+    let browser = browser.clone();
     button.connect_clicked(move |button| {
-        menu.popup_at_widget(
-            button,
-            gtk::gdk::Gravity::SouthEast,
-            gtk::gdk::Gravity::NorthEast,
-            None,
-        );
+        let menu = build(&browser);
+        // Idle: a second click closes the panel while this button is in use
+        let button = button.clone();
+        glib::idle_add_local_once(move || panel::open(&button, &menu, true, "menu-open"));
     });
 }

@@ -99,7 +99,7 @@ fn convert(text: &str) -> Option<String> {
 }
 
 // ---- WebKit filter store (not wrapped by the Rust bindings) ----
-type Done = Box<dyn FnOnce(*mut ffi::WebKitUserContentFilter)>;
+pub(super) type Done = Box<dyn FnOnce(*mut ffi::WebKitUserContentFilter)>;
 type Finish = unsafe extern "C" fn(
     *mut ffi::WebKitUserContentFilterStore,
     *mut gio::ffi::GAsyncResult,
@@ -176,7 +176,7 @@ fn load(key: &str, done: Done) {
     }
 }
 
-fn save(key: &str, json: String, done: Done) {
+pub(super) fn save(key: &str, json: String, done: Done) {
     let (Some(store), Ok(key)) = (new_store(), CString::new(key)) else {
         return;
     };
@@ -332,14 +332,6 @@ impl Browser {
                 }
             }
         }
-        let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
-        let host = host_of(&url);
-        let site = self.site(&host);
-        if let Some(settings) = WebViewExt::settings(engine) {
-            // Never block scripts on Luxline's own pages
-            let blocked = !host.is_empty() && site.up && site.scripts_blocked;
-            settings.set_enable_javascript(!blocked);
-        }
         if let Some(cookies) = engine.context().and_then(|c| c.cookie_manager()) {
             cookies.set_accept_policy(match cookie_setting().as_str() {
                 "all" => CookieAcceptPolicy::Always,
@@ -348,10 +340,24 @@ impl Browser {
             });
         }
         self.apply_dns(engine);
+        let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
+        self.apply_page_rules(engine, &url);
+    }
+
+    // Rules that depend on the address being shown or loaded
+    pub(super) fn apply_page_rules(&self, engine: &webkit2gtk::WebView, url: &str) {
+        let host = host_of(url);
+        let site = self.site(&host);
+        if let Some(settings) = WebViewExt::settings(engine) {
+            // Never block scripts on Luxline's own pages
+            let blocked = !host.is_empty() && site.up && site.scripts_blocked;
+            settings.set_enable_javascript(!blocked);
+        }
         let Some(manager) = engine.user_content_manager() else {
             return;
         };
         manager.remove_all_filters();
+        self.add_https_filter(&manager); // stays on even when Shields are down
         self.apply_fingerprint(&manager, site.up, &host);
         let blocking = site.up && site.mode != "allow";
         let youtube = self.shields.youtube.get_or_init(lists::youtube_script);

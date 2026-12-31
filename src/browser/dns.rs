@@ -7,6 +7,7 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
+use gtk::glib::prelude::ObjectExt;
 use webkit2gtk::{
     NetworkProxyMode, NetworkProxySettings, WebContextExt, WebViewExt, WebsiteDataManagerExt,
 };
@@ -198,7 +199,17 @@ fn proxy_port() -> Option<u16> {
 impl Browser {
     pub(super) fn apply_dns(&self, engine: &webkit2gtk::WebView) {
         let Some(data) = engine.context().and_then(|c| c.website_data_manager()) else { return };
-        match server().and_then(|_| proxy_port()) {
+        let port = server().and_then(|_| proxy_port());
+        // Setting the proxy again cuts every open connection, downloads included,
+        // and this runs after each page load: only touch it when it changes
+        const APPLIED: &str = "luxline-proxy-port";
+        // SAFETY: this key is only ever stored with the type Option<u16>
+        let applied = unsafe { data.data::<Option<u16>>(APPLIED).map(|p| *p.as_ref()) };
+        if applied.unwrap_or(None) == port {
+            return;
+        }
+        unsafe { data.set_data(APPLIED, port) };
+        match port {
             Some(port) => {
                 let url = format!("http://127.0.0.1:{port}");
                 let mut proxy = NetworkProxySettings::new(Some(&url), &[]);

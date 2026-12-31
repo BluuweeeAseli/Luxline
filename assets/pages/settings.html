@@ -38,6 +38,7 @@ input[type=checkbox]:checked::after{left:21px}
 <a href="luxline://settings/shields" data-page="shields">Shields</a>
 <a href="luxline://settings/privacy" data-page="privacy">Privacy and Security</a>
 <a href="luxline://settings/search" data-page="search">Search engine</a>
+<a href="luxline://settings/performance" data-page="performance">Performance</a>
 <hr>
 <a href="luxline://settings/downloads" data-page="downloads">Downloads</a>
 </nav>
@@ -75,11 +76,18 @@ input[type=checkbox]:checked::after{left:21px}
 <div class="row"><span>Private window<small>Used in new private windows</small></span><div class="dd" data-select="private_engine"></div></div>
 </div>
 </section>
+<section id="performance">
+<h3>Performance</h3>
+<div class="card">
+<label class="row"><span>Sleep inactive tabs<small>Free memory from tabs not used for 10 minutes. They load again when opened</small></span><input type="checkbox" data-key="sleep_tabs"></label>
+</div>
+</section>
 <section id="downloads">
 <h3>Downloads</h3>
 <div class="card">
 <div class="row"><span>Location<small id="dir"></small></span><button id="folder">Change</button></div>
 <label class="row">Ask where to save each file<input type="checkbox" data-key="ask_download"></label>
+<label class="row">Show downloads when they're done<input type="checkbox" data-key="show_downloads"></label>
 </div>
 </section>
 <section id="filters">
@@ -143,6 +151,7 @@ for (const dd of document.querySelectorAll("[data-select]")) {
   select(data[key]);
 }
 document.addEventListener("click", () => closeMenus());
+addEventListener("blur", () => closeMenus()); // click on the browser toolbar
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 
 const custom = $("custom"), address = $("dns_custom");
@@ -158,7 +167,7 @@ address.onchange = () => {
 
 // The section comes from the address: luxline://settings/<page>
 const match = location.href.split(/[?#]/)[0].match(/settings\/(\w+)/);
-const page = ["shields", "privacy", "search", "downloads", "filters"].includes(match?.[1]) ? match[1] : "shields";
+const page = ["shields", "privacy", "search", "performance", "downloads", "filters"].includes(match?.[1]) ? match[1] : "shields";
 const current = page === "search" ? "search-page" : page;
 for (const a of document.querySelectorAll("nav a"))
   a.className = a.dataset.page === (page === "filters" ? "shields" : page) ? "on" : "";

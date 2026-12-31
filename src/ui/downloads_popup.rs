@@ -1,4 +1,4 @@
-use super::widgets::icon_button;
+use super::{panel, widgets::icon_button};
 use crate::{navigation::is_private, storage::data_file};
 use gtk::{gio, glib, prelude::*};
 use std::{
@@ -10,13 +10,14 @@ use std::{
 use webkit2gtk::DownloadExt;
 
 const MAX_ROWS: usize = 8;
+const OPEN_CLASS: &str = "downloads-open";
 const HIDE_AFTER_SECS: u32 = 10 * 60; // hide the button after this long without downloads
 
 #[derive(Clone)]
 pub struct DownloadsPopup {
     pub button: gtk::Button,
-    popover: gtk::Popover,
-    list: gtk::ListBox,
+    content: gtk::Box, // shown in the shared panel
+    list: gtk::Box,
     active: Rc<Cell<u32>>,
     generation: Rc<Cell<u32>>,
 }
@@ -73,32 +74,29 @@ impl DownloadsPopup {
         button.hide();
         button.set_no_show_all(true);
 
-        let list = gtk::ListBox::new();
-        list.set_selection_mode(gtk::SelectionMode::None);
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let scroller = gtk::ScrolledWindow::new(None::<&gtk::Adjustment>, None::<&gtk::Adjustment>);
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroller.set_propagate_natural_height(true);
         scroller.set_max_content_height(360);
         scroller.set_size_request(320, -1);
         scroller.add(&list);
-        scroller.show_all();
-
-        let popover = gtk::Popover::new(Some(&button));
-        popover.set_widget_name("downloads-popup");
-        popover.set_position(gtk::PositionType::Bottom);
-        popover.add(&scroller);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.set_widget_name("downloads-popup");
+        content.add(&scroller);
+        content.show_all();
 
         let popup = DownloadsPopup {
             button,
-            popover,
+            content,
             list,
             active: Rc::default(),
             generation: Rc::default(),
         };
-        let p = popup.popover.clone();
-        popup.button.connect_clicked(move |_| p.popup());
         let this = popup.clone();
-        popup.popover.connect_closed(move |_| this.schedule_hide());
+        popup.button.connect_clicked(move |_| this.show());
+        let this = popup.clone();
+        popup.content.connect_unmap(move |_| this.schedule_hide());
 
         // Show earlier downloads too (not in private windows)
         if !is_private() {
@@ -113,6 +111,15 @@ impl DownloadsPopup {
             }
         }
         popup
+    }
+
+    // Open the panel, or close it when it is already open
+    fn show(&self) {
+        // A row must not stay highlighted from the last time
+        for row in self.list.children() {
+            row.style_context().remove_class("hover");
+        }
+        panel::open(&self.button, &self.content, true, OPEN_CLASS);
     }
 
     // New row at the top of the list
@@ -167,11 +174,33 @@ impl DownloadsPopup {
         content.pack_end(&actions, false, false, 0);
         content.pack_end(&cancel, false, false, 0);
 
-        let root = gtk::ListBoxRow::new();
+        // Hover is tracked per row: it stays right when a new row moves the others
+        let root = gtk::EventBox::new();
+        root.style_context().add_class("download-row");
+        root.add_events(
+            gtk::gdk::EventMask::ENTER_NOTIFY_MASK | gtk::gdk::EventMask::LEAVE_NOTIFY_MASK,
+        );
+        root.connect_enter_notify_event(|row, _| {
+            row.style_context().add_class("hover");
+            glib::Propagation::Proceed
+        });
+        root.connect_leave_notify_event(|row, event| {
+            // Inferior = the pointer moved onto a button inside the row
+            if event.detail() != gtk::gdk::NotifyType::Inferior {
+                row.style_context().remove_class("hover");
+            }
+            glib::Propagation::Proceed
+        });
+        content.set_border_width(6);
         root.add(&content);
         root.show_all();
         actions.hide();
-        self.list.insert(&root, 0);
+        // Opening the panel calls show_all(): it must not bring these back
+        progress.set_no_show_all(true);
+        cancel.set_no_show_all(true);
+        actions.set_no_show_all(true);
+        self.list.add(&root);
+        self.list.reorder_child(&root, 0);
         if let Some(oldest) = self.list.children().get(MAX_ROWS) {
             self.list.remove(oldest);
         }
@@ -190,9 +219,6 @@ impl DownloadsPopup {
         self.active.set(self.active.get() + 1);
         self.generation.set(self.generation.get() + 1); // cancels a pending hide
         self.button.show();
-        let popover = self.popover.clone();
-        glib::idle_add_local_once(move || popover.popup());
-
         let d = download.clone();
         row.cancel.connect_clicked(move |_| d.cancel());
 
@@ -212,7 +238,10 @@ impl DownloadsPopup {
 
         let failed = Rc::new(Cell::new(false));
         let (r, flag) = (row.clone(), failed.clone());
-        download.connect_failed(move |_, _| {
+        let canceled = Rc::new(Cell::new(false));
+        let by_user = canceled.clone();
+        download.connect_failed(move |_, error| {
+            by_user.set(error.matches(webkit2gtk::DownloadError::CancelledByUser));
             flag.set(true);
             r.status.set_text("Failed or canceled");
             r.progress.hide();
@@ -228,6 +257,10 @@ impl DownloadsPopup {
                 row.done();
             }
             this.active.set(this.active.get().saturating_sub(1));
+            let wanted = crate::settings::get("show_downloads", "on") == "on";
+            if wanted && !canceled.get() && !panel::is_open(OPEN_CLASS) {
+                this.show();
+            }
             this.schedule_hide();
         });
     }
@@ -237,7 +270,7 @@ impl DownloadsPopup {
         self.generation.set(id);
         let this = self.clone();
         glib::timeout_add_seconds_local_once(HIDE_AFTER_SECS, move || {
-            if this.generation.get() == id && this.active.get() == 0 && !this.popover.is_visible() {
+            if this.generation.get() == id && this.active.get() == 0 && !panel::is_open(OPEN_CLASS) {
                 this.button.hide();
             }
         });

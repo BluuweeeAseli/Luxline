@@ -44,11 +44,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     body.add_overlay(&gear);
     vbox.pack_start(&body, true, true, 0);
     crate::ui::corners::round_bottom(&body, &titlebar.root);
+    crate::ui::panel::init(&window, &body);
     toolbar.root.show_all();
     vbox.show();
     body.show_all();
 
-    let (selected, engine_menu) = search_menu::attach(&toolbar.address_bar);
+    let selected = search_menu::attach(&toolbar.address_bar);
     let browser = Browser::new(
         window.clone(),
         stack.clone(),
@@ -122,18 +123,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Icons inside the address bar: Shields, search engine, site information
     let b = browser.clone();
-    toolbar.address_bar.connect_icon_press(move |entry, position, event| {
+    let engine = selected.clone();
+    toolbar.address_bar.connect_icon_press(move |entry, position, _| {
         if position == gtk::EntryIconPosition::Secondary {
             b.show_shields();
         } else if b.has_page() {
             b.show_site_info();
         } else {
-            engine_menu.popup_at_widget(
-                entry,
-                gtk::gdk::Gravity::SouthWest,
-                gtk::gdk::Gravity::NorthWest,
-                Some(event),
-            );
+            search_menu::show(entry, &engine);
         }
     });
 
@@ -143,7 +140,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let search = ENGINES[selected.get()].url;
     let start = std::env::args().skip(1).find(|arg| !arg.starts_with("--"));
-    browser.open_tab(start.map(|arg| normalize_url(&arg, search)))?;
+    // The first page waits until the HTTPS-only rules are ready
+    let first = start.map(|arg| normalize_url(&arg, search));
+    browser.open_first_tab(first)?;
 
     let b = browser.clone();
     window.connect_delete_event(move |_, _| {

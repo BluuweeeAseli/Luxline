@@ -46,6 +46,8 @@ pub(super) fn render() -> String {
     let values = [
         ("dir", download_dir().display().to_string()),
         ("ask_download", settings::get("ask_download", "off")),
+        ("show_downloads", settings::get("show_downloads", "on")),
+        ("sleep_tabs", settings::get("sleep_tabs", "off")),
         ("mode", settings::get("mode", "standard")),
         ("scripts", settings::get("scripts", "off")),
         ("fingerprint", settings::get("fingerprint", "off")),
@@ -100,7 +102,10 @@ impl Browser {
                 }
                 let list = lists::LISTS.iter().find(|l| format!("list_{}", l.0) == key);
                 let known =
-                    ["ask_download", "mode", "scripts", "fingerprint", "cookies", "https_only", "dns", "dns_custom"];
+                    [
+                    "ask_download", "show_downloads", "mode", "scripts", "fingerprint", "cookies",
+                    "https_only", "dns", "dns_custom", "sleep_tabs",
+                ];
                 if list.is_none() && !known.contains(&key) {
                     return true;
                 }

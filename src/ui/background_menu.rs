@@ -53,7 +53,17 @@ pub fn attach(window: &gtk::ApplicationWindow, button: &gtk::Button, browser: &B
         menu.append(item);
     }
     menu.show_all();
-    button.connect_clicked(move |button| {
-        menu.popup_at_widget(button, gtk::gdk::Gravity::SouthWest, gtk::gdk::Gravity::NorthWest, None);
+    button.connect_button_press_event(move |button, event| {
+        if event.button() != 1 {
+            return gtk::glib::Propagation::Proceed;
+        }
+        super::panel::track_menu(&menu);
+        menu.popup_at_widget(
+            button,
+            gtk::gdk::Gravity::SouthWest,
+            gtk::gdk::Gravity::NorthWest,
+            Some(event),
+        );
+        gtk::glib::Propagation::Stop
     });
 }

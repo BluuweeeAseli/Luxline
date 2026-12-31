@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use webkit2gtk::{
-    DownloadExt, PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision,
+    BackForwardListExt, DownloadExt, PolicyDecisionExt, PolicyDecisionType, ResponsePolicyDecision,
     ResponsePolicyDecisionExt, WebContextExt, WebViewExt,
 };
 
@@ -34,6 +34,28 @@ fn update(remove: Option<&str>, new: Option<String>) {
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     if let Err(e) = write(&data_file("downloads.tsv"), text) {
         eprintln!("Failed to save downloads: {e}");
+    }
+}
+
+const POPUP: &str = "luxline-popup";
+
+// Remember that a page opened this view
+pub(super) fn mark_popup(engine: &webkit2gtk::WebView) {
+    // SAFETY: this key is only ever stored with the type ()
+    unsafe { engine.set_data(POPUP, ()) };
+}
+
+// Close a popup that never showed a page. Doing it before the download has
+// ended would cancel the download
+fn close_empty_popup(download: &webkit2gtk::Download) {
+    let Some(view) = download.web_view() else { return };
+    let popup = unsafe { view.data::<()>(POPUP).is_some() };
+    let empty = view
+        .back_forward_list()
+        .and_then(|list| list.current_item())
+        .is_none();
+    if popup && empty {
+        view.emit_by_name::<()>("close", &[]); // same path as window.close()
     }
 }
 
@@ -68,6 +90,7 @@ pub(super) fn watch(context: &webkit2gtk::WebContext, popup: DownloadsPopup) {
             true
         });
         download.connect_finished(|download| {
+            close_empty_popup(download);
             let Some(target) = download.destination() else {
                 return;
             };
