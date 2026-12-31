@@ -10,17 +10,18 @@
 
 ## Features
 
-- **Tabs**: pin, duplicate, mute, reopen closed tabs, move to a new window
+- **Tabs**: pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs, move to a new window
+- **Sleep inactive tabs** (off by default): frees memory from tabs not used for 10 minutes
 - **Address bar**: suggestions from bookmarks and history, 7 search engines, with a separate choice for private windows
 - **Shields**: ad and tracker blocking with per-site controls, filter lists, and canvas fingerprinting protection
 - **HTTPS-only mode** (on by default): warns before opening an insecure site
 - **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, or a custom provider
 - **Sandboxed web pages**
-- **History, bookmarks, and downloads** with download progress
+- **History, bookmarks, and downloads** with download progress, and an option to show downloads when they are done
 - **Private window** that keeps no history
-- **Site information** with certificate details
+- **Site information**: connection and certificate details, delete cookies and site data, and site settings
 - **Personalization**: light and dark theme, rounded corners that follow your GTK theme, custom New Tab background
-- **Settings page** for Shields, privacy and security, search engines, and downloads
+- **Settings page** for Shields, privacy and security, search engines, performance, and downloads
 
 Shields is basic: some ads, including video ads, may still appear.
 
@@ -40,7 +41,7 @@ Shields is basic: some ads, including video ads, may still appear.
 ## Installation
 
 Download a package from [Releases](https://github.com/BluuweeeAseli/Luxline/releases).
-All packages, including the AppImage, need GTK 3 and WebKitGTK 4.1 on your system.
+All packages, including the AppImage, need GTK 3 and WebKitGTK 4.1 (version 2.40 or newer) on your system.
 
 ```bash
 # Debian, Ubuntu
@@ -59,7 +60,7 @@ chmod +x Luxline-x86_64.AppImage
 
 ## Build from source
 
-You need a recent Rust toolchain and the GTK 3 and WebKitGTK 4.1 development packages.
+You need a recent Rust toolchain and the GTK 3 and WebKitGTK 4.1 (2.40 or newer) development packages.
 
 ```bash
 git clone https://github.com/BluuweeeAseli/Luxline.git

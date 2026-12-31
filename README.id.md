@@ -10,17 +10,18 @@
 
 ## Fitur
 
-- **Tab**: pin, duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
+- **Tab**: pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
+- **Sleep inactive tabs** (nonaktif secara bawaan): melepas memori dari tab yang tidak dipakai selama 10 menit
 - **Input URL**: saran dari bookmark dan history, 7 search engine, dengan pilihan terpisah untuk private window
 - **Shields**: blokir iklan dan pelacak, dengan pengaturan per situs, daftar filter, dan perlindungan canvas fingerprinting
 - **Mode HTTPS-only** (aktif secara bawaan): memberi peringatan sebelum membuka situs yang tidak aman
 - **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, atau provider sendiri
 - **Halaman web dalam sandbox**
-- **History, bookmark, dan download** lengkap dengan progress
+- **History, bookmark, dan download** lengkap dengan progress, serta opsi menampilkan download saat selesai
 - **Private window** tanpa menyimpan history
-- **Informasi situs** beserta detail sertifikat
+- **Informasi situs**: detail koneksi dan sertifikat, hapus cookie dan data situs, serta pengaturan situs
 - **Personalisasi**: tema terang dan gelap, sudut membulat mengikuti tema GTK, background New Tab
-- **Halaman Settings** untuk Shields, privasi dan keamanan, search engine, dan download
+- **Halaman Settings** untuk Shields, privasi dan keamanan, search engine, performa, dan download
 
 Shields masih dasar: sebagian iklan, termasuk iklan video, mungkin masih muncul.
 
@@ -40,7 +41,7 @@ Shields masih dasar: sebagian iklan, termasuk iklan video, mungkin masih muncul.
 ## Instalasi
 
 Unduh paket dari [Releases](https://github.com/BluuweeeAseli/Luxline/releases).
-Semua paket, termasuk AppImage, membutuhkan GTK 3 dan WebKitGTK 4.1 di sistemmu.
+Semua paket, termasuk AppImage, membutuhkan GTK 3 dan WebKitGTK 4.1 (versi 2.40 atau lebih baru) di sistemmu.
 
 ```bash
 # Debian, Ubuntu
@@ -59,7 +60,7 @@ chmod +x Luxline-x86_64.AppImage
 
 ## Build dari source
 
-Kamu membutuhkan Rust versi terbaru serta paket development GTK 3 dan WebKitGTK 4.1.
+Kamu membutuhkan Rust versi terbaru serta paket development GTK 3 dan WebKitGTK 4.1 (2.40 atau lebih baru).
 
 ```bash
 git clone https://github.com/BluuweeeAseli/Luxline.git
