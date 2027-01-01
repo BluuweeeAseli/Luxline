@@ -1,12 +1,12 @@
-pub mod corners;
-pub mod suggestions;
 pub mod background_menu;
+pub mod corners;
 pub mod downloads_popup;
 pub mod main_menu;
 pub mod panel;
 pub mod search_menu;
 pub mod shortcuts;
 pub mod site_info;
+pub mod suggestions;
 pub mod theme;
 pub mod titlebar;
 pub mod toolbar;

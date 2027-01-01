@@ -10,11 +10,11 @@
 
 ## Features
 
-- **Tabs**: pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs, move to a new window
-- **Sleep inactive tabs** (off by default): frees memory from tabs not used for 10 minutes
+- **Tabs**: drag to reorder, pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs, move to a new window
+- **Performance** (both off by default): sleep tabs not used for 10 minutes to free memory, and load pinned tabs only when opened
 - **Address bar**: suggestions from bookmarks and history, 7 search engines, with a separate choice for private windows
 - **Shields**: ad and tracker blocking with per-site controls, filter lists, and canvas fingerprinting protection
-- **HTTPS-only mode** (on by default): warns before opening an insecure site
+- **HTTPS-only mode** (on by default): warns before opening an insecure site, and never continues past a bad certificate
 - **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, or a custom provider
 - **Sandboxed web pages**
 - **History, bookmarks, and downloads** with download progress, and an option to show downloads when they are done
@@ -67,6 +67,10 @@ git clone https://github.com/BluuweeeAseli/Luxline.git
 cd Luxline
 cargo run --release
 ```
+
+## Troubleshooting
+
+Errors are written to `~/.local/share/luxline/luxline.log`. For more detail, start Luxline with `LUXLINE_LOG=debug luxline`. Private windows write nothing to this file.
 
 ## Filter lists
 

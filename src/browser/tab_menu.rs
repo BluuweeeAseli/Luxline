@@ -1,8 +1,7 @@
 use super::{Browser, context_menu::open_window};
-use crate::{bookmarks, navigation::is_private};
+use crate::{data::bookmarks, navigation::is_private};
 use gtk::prelude::*;
 use webkit2gtk::WebViewExt;
-use wry::WebViewExtUnix;
 
 impl Browser {
     pub(super) fn show_tab_menu(&self, page: &gtk::Widget, event: &gtk::gdk::EventButton) {
@@ -12,7 +11,7 @@ impl Browser {
         let Some(engine) = self.engine_of(page) else {
             return;
         };
-        let url = Self::url_of(&engine);
+        let url = self.tabs.borrow()[index].address().unwrap_or_default();
 
         // Tabs that each "close" item would remove; pinned tabs are kept
         let (mut same, mut others, mut right) = (vec![], vec![], vec![]);
@@ -23,7 +22,7 @@ impl Browser {
                     continue;
                 }
                 let target: gtk::Widget = tab.page.clone().upcast();
-                if !url.is_empty() && Self::url_of(&tab.webview.webview()) == url {
+                if !url.is_empty() && tab.address().as_ref() == Some(&url) {
                     same.push(target.clone());
                 }
                 if i > index {
@@ -61,8 +60,20 @@ impl Browser {
             }),
         );
         line();
-        let e = engine.clone();
-        add("Reload", true, Box::new(move |_| e.reload()));
+        let (p, e) = (page.clone(), engine.clone());
+        let sleeping = self.tabs.borrow()[index].sleeping;
+        add(
+            "Reload",
+            true,
+            // Opening a sleeping tab already loads it
+            Box::new(move |b| {
+                if sleeping {
+                    b.switch_to(&p)
+                } else {
+                    e.reload()
+                }
+            }),
+        );
         let (p, u) = (page.clone(), url.clone());
         add(
             "Duplicate",
@@ -103,7 +114,7 @@ impl Browser {
             Box::new(|b| {
                 let last = b.closed.borrow_mut().pop();
                 if let Some(url) = last {
-                    let _ = b.open_tab(Some(url)).map_err(|e| eprintln!("{e}"));
+                    let _ = b.open_tab(Some(url)).map_err(|e| log::error!("{e}"));
                 }
             }),
         );
@@ -111,17 +122,13 @@ impl Browser {
             "Bookmark all tabs",
             true,
             Box::new(|b| {
-                let urls: Vec<String> = b
-                    .tabs
-                    .borrow()
-                    .iter()
-                    .map(|t| Self::url_of(&t.webview.webview()))
-                    .collect();
+                let urls: Vec<String> =
+                    b.tabs.borrow().iter().filter_map(|t| t.address()).collect();
                 for url in urls
                     .iter()
                     .filter(|u| !u.is_empty() && !bookmarks::contains(u))
                 {
-                    let _ = bookmarks::toggle(url).map_err(|e| eprintln!("{e}"));
+                    let _ = bookmarks::toggle(url).map_err(|e| log::error!("{e}"));
                 }
             }),
         );
@@ -131,7 +138,7 @@ impl Browser {
 
     fn open_beside(&self, anchor: &gtk::Widget, url: Option<String>) {
         if let Err(e) = self.open_tab(url) {
-            return eprintln!("Failed to open tab: {e}");
+            return log::error!("Failed to open tab: {e}");
         }
         let Some(index) = self.index_of(anchor) else {
             return;

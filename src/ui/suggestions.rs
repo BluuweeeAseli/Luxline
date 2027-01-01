@@ -1,4 +1,4 @@
-use crate::{bookmarks, browser::Browser, history, navigation::is_private};
+use crate::{browser::Browser, data::bookmarks, data::history, navigation::is_private};
 use gtk::{glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 
@@ -16,11 +16,19 @@ fn matches(text: &str) -> Vec<Item> {
         return Vec::new();
     }
     // First row: exactly what was typed
-    let mut items = vec![Item { icon: "edit-find-symbolic", title: text.into(), url: text.into() }];
+    let mut items = vec![Item {
+        icon: "edit-find-symbolic",
+        title: text.into(),
+        url: text.into(),
+    }];
     let mut add = |icon: &'static str, title: &str, url: &str| {
         let found = title.to_lowercase().contains(&query) || url.to_lowercase().contains(&query);
         if found && items.len() < MAX && !items.iter().any(|i| i.url == url) {
-            items.push(Item { icon, title: title.into(), url: url.into() });
+            items.push(Item {
+                icon,
+                title: title.into(),
+                url: url.into(),
+            });
         }
     };
     if !is_private() {
@@ -41,7 +49,10 @@ fn matches(text: &str) -> Vec<Item> {
 
 fn row(item: &Item) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    content.add(&gtk::Image::from_icon_name(Some(item.icon), gtk::IconSize::Menu));
+    content.add(&gtk::Image::from_icon_name(
+        Some(item.icon),
+        gtk::IconSize::Menu,
+    ));
     let label = gtk::Label::new(None);
     let title = glib::markup_escape_text(&item.title);
     if item.title == item.url {
@@ -74,8 +85,13 @@ pub fn attach(body: &gtk::Overlay, entry: &gtk::Entry, browser: &Browser) {
     body.add_overlay(&panel);
     let urls: Rc<RefCell<Vec<String>>> = Rc::default();
 
-    let (b, p, l, u, overlay) =
-        (browser.clone(), panel.clone(), list.clone(), urls.clone(), body.clone());
+    let (b, p, l, u, overlay) = (
+        browser.clone(),
+        panel.clone(),
+        list.clone(),
+        urls.clone(),
+        body.clone(),
+    );
     entry.connect_changed(move |entry| {
         for child in l.children() {
             l.remove(&child);
@@ -95,7 +111,9 @@ pub fn attach(body: &gtk::Overlay, entry: &gtk::Entry, browser: &Browser) {
             l.add(&row(item));
         }
         l.show_all();
-        let (x, _) = entry.translate_coordinates(&overlay, 0, 0).unwrap_or((0, 0));
+        let (x, _) = entry
+            .translate_coordinates(&overlay, 0, 0)
+            .unwrap_or((0, 0));
         p.set_margin_start(x);
         p.set_size_request(entry.allocated_width(), -1);
         p.show();

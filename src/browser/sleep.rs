@@ -1,13 +1,18 @@
 // "Sleep inactive tabs": the page process of a tab that has not been looked at
 // for a while is ended to free memory. The page loads again when it is opened
-use super::{tabs::Tab, Browser};
-use crate::settings;
+use super::{
+    Browser,
+    tabs::{
+        Tab,
+        rules::{SleepState, tabs_to_sleep},
+    },
+};
+use crate::{data::settings, navigation::host_of};
 use gtk::{glib, prelude::*};
-use std::{cell::Cell, collections::HashSet};
-use webkit2gtk::WebViewExt;
+use std::cell::Cell;
+use webkit2gtk::{FaviconDatabaseExt, WebContextExt, WebViewExt};
 use wry::WebViewExtUnix;
 
-const SLEEP_AFTER_SECS: u64 = 10 * 60;
 const CHECK_EVERY_SECS: u32 = 30;
 
 thread_local! {
@@ -23,22 +28,59 @@ pub(super) fn new_group() -> usize {
 }
 
 impl Tab {
-    fn can_sleep(&self, current: Option<&gtk::Widget>) -> bool {
-        if self.sleeping {
-            return true;
-        }
+    fn sleep_state(&self, current: Option<&gtk::Widget>) -> SleepState {
         let engine = self.webview.webview();
-        let web_page = engine.uri().is_some_and(|u| u.starts_with("http"));
-        current != Some(self.page.upcast_ref())
-            && !self.pinned // pinned tabs are often chats and players
-            && web_page
-            && !engine.is_loading()
-            && !engine.is_playing_audio()
-            && self.last_active.elapsed().as_secs() >= SLEEP_AFTER_SECS
+        SleepState {
+            group: self.group,
+            sleeping: self.sleeping,
+            current: current == Some(self.page.upcast_ref()),
+            pinned: self.pinned,
+            web_page: engine.uri().is_some_and(|u| u.starts_with("http")),
+            loading: engine.is_loading(),
+            playing_audio: engine.is_playing_audio(),
+            idle_secs: self.last_active.elapsed().as_secs(),
+        }
+    }
+
+    // Mark the tab as asleep: the site's icon turns grey
+    fn fall_asleep(&mut self) {
+        self.sleeping = true;
+        self.button.style_context().add_class("sleeping");
+        self.icon.sleep();
+        let name = self
+            .button
+            .tooltip_text()
+            .unwrap_or_else(|| "New Tab".into());
+        self.button
+            .set_tooltip_text(Some(&format!("{name} (sleeping)")));
     }
 }
 
 impl Browser {
+    // A restored tab that is only loaded when it is opened
+    pub(super) fn show_unloaded(&self, index: usize, url: &str) {
+        let (engine, icon) = {
+            let mut tabs = self.tabs.borrow_mut();
+            let Some(tab) = tabs.get_mut(index) else {
+                return;
+            };
+            let name = host_of(url);
+            tab.title.set_text(name);
+            tab.button.set_tooltip_text(Some(name));
+            tab.fall_asleep();
+            (tab.webview.webview(), tab.icon.clone())
+        };
+        // The icon saved on an earlier visit
+        let Some(database) = engine.context().and_then(|c| c.favicon_database()) else {
+            return;
+        };
+        database.favicon(url, gtk::gio::Cancellable::NONE, move |found| {
+            if let Ok(surface) = found {
+                icon.show_saved(surface);
+            }
+        });
+    }
+
     pub(super) fn watch_inactive_tabs(&self) {
         let browser = self.clone();
         glib::timeout_add_seconds_local(CHECK_EVERY_SECS, move || {
@@ -53,19 +95,15 @@ impl Browser {
         let current = self.stack.visible_child();
         let engines: Vec<_> = {
             let mut tabs = self.tabs.borrow_mut();
-            // Ending a shared process would also empty the other tabs of the
-            // group, so a group sleeps only when all of its tabs can
-            let busy: HashSet<usize> = tabs
+            let states: Vec<_> = tabs
                 .iter()
-                .filter(|tab| !tab.can_sleep(current.as_ref()))
-                .map(|tab| tab.group)
+                .map(|tab| tab.sleep_state(current.as_ref()))
                 .collect();
-            tabs.iter_mut()
-                .filter(|tab| !tab.sleeping && !busy.contains(&tab.group))
-                .map(|tab| {
-                    tab.sleeping = true;
-                    tab.button.style_context().add_class("sleeping");
-                    tab.icon.sleep();
+            tabs_to_sleep(&states)
+                .into_iter()
+                .map(|index| {
+                    let tab = &mut tabs[index];
+                    tab.fall_asleep();
                     tab.webview.webview()
                 })
                 .collect()
@@ -78,16 +116,24 @@ impl Browser {
 
     // Load the page of a sleeping tab again
     pub(super) fn wake(&self, index: usize) {
-        let (engine, icon) = {
+        let (engine, icon, address) = {
             let mut tabs = self.tabs.borrow_mut();
             let Some(tab) = tabs.get_mut(index).filter(|tab| tab.sleeping) else {
                 return;
             };
             tab.sleeping = false;
             tab.button.style_context().remove_class("sleeping");
-            (tab.webview.webview(), tab.icon.clone())
+            if let Some(name) = tab.button.tooltip_text() {
+                let name = name.trim_end_matches(" (sleeping)");
+                tab.button.set_tooltip_text(Some(name));
+            }
+            (tab.webview.webview(), tab.icon.clone(), tab.address())
         };
         icon.wake(&engine, self.dark.get());
-        engine.reload();
+        // A tab that was never loaded has nothing to reload
+        match address.filter(|_| engine.uri().is_none()) {
+            Some(url) => engine.load_uri(&self.upgrade_url(url)),
+            None => engine.reload(),
+        }
     }
 }

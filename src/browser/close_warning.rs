@@ -1,11 +1,16 @@
-use super::Browser;
-use crate::storage::{config_file, write};
+use super::{Browser, pinned, tabs::rules};
+use crate::data::storage::{config_file, write};
 use gtk::prelude::*;
 
 impl Browser {
     // True when the window may close
     pub fn confirm_close(&self) -> bool {
-        let count = self.tabs.borrow().len();
+        let (total, pinned) = {
+            let tabs = self.tabs.borrow();
+            (tabs.len(), tabs.iter().filter(|t| t.pinned).count())
+        };
+        let saved = pinned::owns_list();
+        let count = rules::tabs_lost(total, pinned, saved);
         if count < 2 || config_file("no-close-warning").exists() {
             return true;
         }
@@ -16,7 +21,12 @@ impl Browser {
             gtk::ButtonsType::None,
             "Close all tabs?",
         );
-        dialog.set_secondary_text(Some(&format!("{count} tabs will be closed.")));
+        let kept = if saved && pinned > 0 {
+            " Pinned tabs will be kept."
+        } else {
+            ""
+        };
+        dialog.set_secondary_text(Some(&format!("{count} tabs will be closed.{kept}")));
         dialog.set_size_request(420, -1); // lebar dialog
         dialog.add_button("Cancel", gtk::ResponseType::Cancel);
         dialog.add_button("Close all", gtk::ResponseType::Accept);
@@ -30,10 +40,11 @@ impl Browser {
         dialog.set_titlebar(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
 
         let accepted = dialog.run() == gtk::ResponseType::Accept;
-        if accepted && check.is_active() {
-            if let Err(e) = write(&config_file("no-close-warning"), "") {
-                eprintln!("Failed to save setting: {e}");
-            }
+        if accepted
+            && check.is_active()
+            && let Err(e) = write(&config_file("no-close-warning"), "")
+        {
+            log::error!("Failed to save setting: {e}");
         }
         dialog.close();
         accepted

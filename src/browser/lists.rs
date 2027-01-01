@@ -1,6 +1,6 @@
 use crate::{
-    settings,
-    storage::{data_file, write},
+    data::settings,
+    data::storage::{data_file, write},
 };
 use std::{fs, time::Duration};
 use webkit2gtk::{UserContentInjectedFrames, UserScript, UserScriptInjectionTime};
@@ -9,9 +9,16 @@ const MAX_AGE: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 
 // (name, update address, copy built into the app; empty = downloaded when enabled)
 pub(super) const LISTS: [(&str, &str, &str); 9] = [
-    ("uprivacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", ""),
-    ("peterlowe",
-        "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&mimetype=plaintext", ""),
+    (
+        "uprivacy",
+        "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
+        "",
+    ),
+    (
+        "peterlowe",
+        "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&mimetype=plaintext",
+        "",
+    ),
     (
         "easylist",
         "https://easylist.to/easylist/easylist.txt",
@@ -84,7 +91,7 @@ pub(super) fn download(name: &str, url: &str) -> bool {
             write(&data_file(&format!("list-{name}.txt")), body).is_ok()
         }
         _ => {
-            eprintln!("Failed to update filter list: {name}");
+            log::warn!("Failed to update filter list: {name}");
             false
         }
     }

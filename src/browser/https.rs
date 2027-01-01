@@ -1,13 +1,16 @@
 use super::{Browser, shields};
-use crate::settings;
+use crate::{
+    data::settings,
+    navigation::{host_of, is_local},
+};
 use gtk::{
+    gio::TlsCertificateFlags,
     glib::{self, translate::ToGlibPtr},
     prelude::*,
 };
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
-    net::Ipv4Addr,
 };
 use webkit2gtk::{
     LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError,
@@ -18,8 +21,9 @@ use webkit2gtk_sys as ffi;
 // Shared by all tabs
 #[derive(Default)]
 pub(super) struct Https {
-    tried: RefCell<HashSet<String>>,   // upgraded hosts that have not loaded yet
+    tried: RefCell<HashSet<String>>, // upgraded hosts that have not loaded yet
     allowed: RefCell<HashSet<String>>, // hosts the user accepted as plain HTTP
+    broken: RefCell<HashSet<String>>, // hosts that showed a bad certificate
     filter: Cell<Option<*mut ffi::WebKitUserContentFilter>>,
 }
 
@@ -57,7 +61,13 @@ fn rules(allowed: &HashSet<String>) -> String {
     let hosts = allowed.iter().map(|host| {
         let escaped: String = host
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_string() } else { format!("\\{c}") })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c.to_string()
+                } else {
+                    format!("\\{c}")
+                }
+            })
             .collect();
         format!("^http://{escaped}/")
     });
@@ -70,17 +80,34 @@ fn rules(allowed: &HashSet<String>) -> String {
     serde_json::Value::Array(rules).to_string()
 }
 
-fn host_of(url: &str) -> String {
-    let rest = url.split("://").nth(1).unwrap_or("");
-    rest.split(['/', '?', '#']).next().unwrap_or("").to_string()
+fn certificate_problem(problems: TlsCertificateFlags) -> &'static str {
+    if problems.contains(TlsCertificateFlags::BAD_IDENTITY) {
+        "The certificate belongs to a different website."
+    } else if problems.contains(TlsCertificateFlags::EXPIRED) {
+        "The certificate has expired."
+    } else if problems.contains(TlsCertificateFlags::NOT_ACTIVATED) {
+        "The certificate is not valid yet."
+    } else if problems.contains(TlsCertificateFlags::REVOKED) {
+        "The certificate has been revoked."
+    } else if problems.contains(TlsCertificateFlags::UNKNOWN_CA) {
+        "The certificate was not issued by a trusted authority."
+    } else {
+        "The certificate is not safe to use."
+    }
 }
 
-// Local devices rarely have certificates
-fn is_local(host: &str) -> bool {
-    let name = host.split(':').next().unwrap_or("");
-    name == "localhost"
-        || name.ends_with(".local")
-        || name.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_private() || ip.is_loopback())
+// Shown instead of the website. It has no button that continues
+fn certificate_page(host: &str, problems: TlsCertificateFlags) -> String {
+    let host = glib::markup_escape_text(host);
+    let problem = certificate_problem(problems);
+    format!(
+        r#"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
+<title>Connection is not private</title>
+<style>body {{ font: 15px sans-serif; max-width: 32em; margin: 18vh auto; padding: 0 24px; line-height: 1.5 }}</style>
+<h2>Connection is not private</h2>
+<p>Luxline did not load <b>{host}</b>. {problem}</p>
+<p>Someone could be trying to read what you send. Check that your computer's date and time are correct, or try again later.</p>"#
+    )
 }
 
 impl Browser {
@@ -88,15 +115,26 @@ impl Browser {
     fn must_upgrade(&self, url: &str) -> bool {
         url.starts_with("http://")
             && settings::get("https_only", "on") == "on"
-            && !is_local(&host_of(url))
-            && !self.https.allowed.borrow().contains(&host_of(url))
+            && !is_local(host_of(url))
+            && !self.https.allowed.borrow().contains(host_of(url))
+    }
+
+    // The page shown for this address must not get a padlock
+    pub(super) fn certificate_failed(&self, engine: &webkit2gtk::WebView, url: &str) -> bool {
+        self.https.broken.borrow().contains(host_of(url))
+            && !engine
+                .tls_info()
+                .is_some_and(|(_, problems)| problems.is_empty())
     }
 
     pub(super) fn upgrade_url(&self, url: String) -> String {
         if !self.must_upgrade(&url) {
             return url;
         }
-        self.https.tried.borrow_mut().insert(host_of(&url));
+        self.https
+            .tried
+            .borrow_mut()
+            .insert(host_of(&url).to_string());
         url.replacen("http://", "https://", 1)
     }
 
@@ -106,7 +144,7 @@ impl Browser {
         let browser = self.clone();
         let done: shields::Done = Box::new(move |filter| {
             if filter.is_null() {
-                eprintln!("Failed to compile the HTTPS-only rules");
+                log::error!("Failed to compile the HTTPS-only rules");
             } else {
                 browser.https.filter.set(Some(filter));
                 browser.apply_all();
@@ -130,7 +168,7 @@ impl Browser {
     fn ask_insecure(&self, engine: webkit2gtk::WebView, url: String) {
         let browser = self.clone();
         glib::idle_add_local_once(move || {
-            let host = host_of(&url);
+            let host = host_of(&url).to_string();
             let dialog = gtk::MessageDialog::new(
                 Some(&browser.window),
                 gtk::DialogFlags::MODAL,
@@ -166,7 +204,11 @@ impl Browser {
                     .and_then(|action| action.request())
                     .and_then(|request| request.uri());
                 if let Some(url) = url.filter(|url| browser.must_upgrade(url)) {
-                    browser.https.tried.borrow_mut().insert(host_of(&url));
+                    browser
+                        .https
+                        .tried
+                        .borrow_mut()
+                        .insert(host_of(&url).to_string());
                 }
             }
             false
@@ -176,8 +218,23 @@ impl Browser {
         engine.connect_load_changed(move |engine, event| {
             let url = engine.uri().map(|u| u.to_string()).unwrap_or_default();
             if event == LoadEvent::Committed && url.starts_with("https://") {
-                browser.https.tried.borrow_mut().remove(&host_of(&url));
+                browser.https.tried.borrow_mut().remove(host_of(&url));
             }
+        });
+
+        // A bad certificate is never offered over plain HTTP: someone may be
+        // reading the connection
+        let browser = self.clone();
+        engine.connect_load_failed_with_tls_errors(move |engine, url, _, problems| {
+            browser.https.tried.borrow_mut().remove(host_of(url));
+            browser
+                .https
+                .broken
+                .borrow_mut()
+                .insert(host_of(url).to_string());
+            log::warn!("Blocked a page with a bad certificate");
+            engine.load_alternate_html(&certificate_page(host_of(url), problems), url, None);
+            true
         });
 
         let browser = self.clone();
@@ -190,7 +247,7 @@ impl Browser {
             }
             if error.matches(NetworkError::Cancelled)
                 || !url.starts_with("https://")
-                || !browser.https.tried.borrow_mut().remove(&host_of(url))
+                || !browser.https.tried.borrow_mut().remove(host_of(url))
             {
                 return false;
             }
@@ -198,5 +255,29 @@ impl Browser {
             browser.ask_insecure(engine.clone(), plain);
             true
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn certificate_page_names_the_problem_and_escapes_the_host() {
+        let page = certificate_page("a<b>.test", TlsCertificateFlags::EXPIRED);
+        assert!(page.contains("has expired") && page.contains("a&lt;b&gt;.test"));
+        assert!(!page.contains("Continue"));
+    }
+
+    #[test]
+    fn rules_upgrade_and_exempt_allowed_hosts() {
+        let allowed = HashSet::from(["old.test".to_string()]);
+        let json: serde_json::Value = serde_json::from_str(&rules(&allowed)).unwrap();
+        let list = json.as_array().unwrap();
+        assert_eq!(list[0]["action"]["type"], "make-https");
+        assert_eq!(
+            list.last().unwrap()["trigger"]["url-filter"],
+            r"^http://old\.test/"
+        );
     }
 }

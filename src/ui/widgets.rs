@@ -39,11 +39,7 @@ pub fn draggable(widget: &impl IsA<gtk::Widget>, window: &gtk::ApplicationWindow
 }
 
 // One clickable row of a panel: icon, text, and something on the right
-pub fn menu_row(
-    icon: Option<&gtk::Image>,
-    text: &str,
-    end: Option<&gtk::Widget>,
-) -> gtk::Button {
+pub fn menu_row(icon: Option<&gtk::Image>, text: &str, end: Option<&gtk::Widget>) -> gtk::Button {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     if let Some(icon) = icon {
         content.pack_start(icon, false, false, 0);

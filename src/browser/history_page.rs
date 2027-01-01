@@ -1,5 +1,5 @@
 use super::{Browser, downloads};
-use crate::history;
+use crate::data::history;
 use crate::{navigation::is_private, ui::downloads_popup::DownloadsPopup};
 use gtk::{gio, glib};
 use std::sync::{Once, OnceLock};
@@ -63,7 +63,10 @@ pub(super) fn register(engine: &webkit2gtk::WebView, popup: &DownloadsPopup) {
     if first {
         context.register_uri_scheme("luxline", |request| {
             let wants_downloads = request.uri().is_some_and(|u| u.contains("downloads"));
-            let html = if request.uri().is_some_and(|u| u.starts_with("luxline://settings")) {
+            let html = if request
+                .uri()
+                .is_some_and(|u| u.starts_with("luxline://settings"))
+            {
                 super::settings_page::render()
             } else if wants_downloads {
                 downloads::render()
@@ -81,7 +84,7 @@ pub(super) fn register(engine: &webkit2gtk::WebView, popup: &DownloadsPopup) {
 impl Browser {
     pub fn open_history(&self) {
         if let Err(e) = self.open_tab(Some(URL.into())) {
-            eprintln!("Failed to open history: {e}");
+            log::error!("Failed to open history: {e}");
         }
     }
 
@@ -101,7 +104,7 @@ impl Browser {
                     let (browser, url) = (self.clone(), url.to_string());
                     glib::idle_add_local_once(move || {
                         if let Err(e) = browser.open_tab(Some(url)) {
-                            eprintln!("Failed to open tab: {e}");
+                            log::error!("Failed to open tab: {e}");
                         }
                     });
                 }
@@ -113,7 +116,7 @@ impl Browser {
             }
         };
         if let Err(e) = result {
-            eprintln!("Failed to update history: {e}");
+            log::error!("Failed to update history: {e}");
         }
     }
 }

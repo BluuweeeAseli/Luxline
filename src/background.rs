@@ -1,4 +1,4 @@
-use crate::storage::{config_file, data_file, write};
+use crate::data::storage::{config_file, data_file, write};
 use std::{fs, io, path::Path};
 
 pub fn set_color(hex: &str) -> io::Result<()> {

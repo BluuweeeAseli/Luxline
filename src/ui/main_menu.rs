@@ -1,11 +1,19 @@
 // Menu behind the toolbar button. It is a panel, not a GTK menu: a GTK menu
 // grabs the mouse, which stops the hints of the other toolbar buttons
-use super::{panel, widgets::{menu_row, symbol}};
-use crate::{bookmarks, browser::Browser, history, navigation::is_private};
+use super::{
+    panel,
+    widgets::{menu_row, symbol},
+};
+use crate::{browser::Browser, data::bookmarks, data::history, navigation::is_private};
 use gtk::{glib, prelude::*};
 
 // Row that runs an action and closes the menu
-fn action(text: &str, shortcut: &str, browser: &Browser, run: impl Fn(&Browser) + 'static) -> gtk::Button {
+fn action(
+    text: &str,
+    shortcut: &str,
+    browser: &Browser,
+    run: impl Fn(&Browser) + 'static,
+) -> gtk::Button {
     let keys = gtk::Label::new(Some(shortcut));
     keys.style_context().add_class("dim-label");
     let row = menu_row(None, text, Some(keys.upcast_ref()));
@@ -50,8 +58,15 @@ fn build(browser: &Browser) -> gtk::Box {
     stack.set_vhomogeneous(false);
     let main = page(&stack, "main", None);
     main.add(&action("New tab", "Ctrl+T", browser, |b| b.new_tab()));
-    main.add(&action("New window", "Ctrl+N", browser, |b| b.new_window(false)));
-    main.add(&action("New private window", "Ctrl+Shift+N", browser, |b| b.new_window(true)));
+    main.add(&action("New window", "Ctrl+N", browser, |b| {
+        b.new_window(false)
+    }));
+    main.add(&action(
+        "New private window",
+        "Ctrl+Shift+N",
+        browser,
+        |b| b.new_window(true),
+    ));
     separator(&main);
     main.add(&link("Bookmarks", &stack, "bookmarks"));
 
@@ -68,13 +83,21 @@ fn build(browser: &Browser) -> gtk::Box {
     }
 
     if !is_private() {
-        main.add(&action("Downloads", "Ctrl+J", browser, |b| b.open_downloads()));
+        main.add(&action("Downloads", "Ctrl+J", browser, |b| {
+            b.open_downloads()
+        }));
         main.add(&link("History", &stack, "history"));
         let recent = page(&stack, "history", Some("History"));
-        recent.add(&action("Open history page", "Ctrl+H", browser, |b| b.open_history()));
+        recent.add(&action("Open history page", "Ctrl+H", browser, |b| {
+            b.open_history()
+        }));
         separator(&recent);
         for visit in history::list().into_iter().take(8) {
-            let text = if visit.title.is_empty() { &visit.url } else { &visit.title };
+            let text = if visit.title.is_empty() {
+                &visit.url
+            } else {
+                &visit.title
+            };
             let target = visit.url.clone();
             recent.add(&action(text, "", browser, move |b| b.navigate(&target)));
         }
@@ -82,7 +105,9 @@ fn build(browser: &Browser) -> gtk::Box {
 
     separator(&main);
     if !is_private() {
-        main.add(&action("Settings", "", browser, |b| b.open_settings("shields")));
+        main.add(&action("Settings", "", browser, |b| {
+            b.open_settings("shields")
+        }));
     }
     main.add(&action("Exit", "", browser, |b| b.quit()));
 

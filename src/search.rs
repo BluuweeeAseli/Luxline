@@ -1,7 +1,7 @@
 use crate::{
+    data::settings,
+    data::storage::{config_file, write},
     navigation::is_private,
-    settings,
-    storage::{config_file, write},
 };
 use std::fs;
 
@@ -27,7 +27,11 @@ pub const ENGINES: [SearchEngine; 7] = [
     search_engine!("DuckDuckGo", "https://duckduckgo.com/?q=", "duckduckgo.com"),
     search_engine!("Qwant", "https://www.qwant.com/?q=", "qwant.com"),
     search_engine!("Bing", "https://www.bing.com/search?q=", "bing.com"),
-    search_engine!("Startpage", "https://www.startpage.com/sp/search?query=", "startpage.com"),
+    search_engine!(
+        "Startpage",
+        "https://www.startpage.com/sp/search?query=",
+        "startpage.com"
+    ),
     search_engine!("Ecosia", "https://www.ecosia.org/search?q=", "ecosia.org"),
 ];
 
@@ -42,13 +46,20 @@ pub fn private_name() -> String {
 
 // Index of the saved search engine; Google by default
 pub fn load_selected() -> usize {
-    let saved = if is_private() { private_name() } else { normal_name() };
-    ENGINES.iter().position(|e| e.name == saved.trim()).unwrap_or(1)
+    let saved = if is_private() {
+        private_name()
+    } else {
+        normal_name()
+    };
+    ENGINES
+        .iter()
+        .position(|e| e.name == saved.trim())
+        .unwrap_or(1)
 }
 
 pub fn save_normal(index: usize) {
     if let Err(e) = write(&config_file("search-engine"), ENGINES[index].name) {
-        eprintln!("Failed to save search engine: {e}");
+        log::error!("Failed to save search engine: {e}");
     }
 }
 
@@ -56,6 +67,6 @@ pub fn save_selected(index: usize) {
     if is_private() {
         settings::set("private_engine", ENGINES[index].name);
     } else if let Err(e) = write(&config_file("search-engine"), ENGINES[index].name) {
-        eprintln!("Failed to save search engine: {e}");
+        log::error!("Failed to save search engine: {e}");
     }
 }

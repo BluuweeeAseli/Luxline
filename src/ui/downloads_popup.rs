@@ -1,5 +1,5 @@
 use super::{panel, widgets::icon_button};
-use crate::{navigation::is_private, storage::data_file};
+use crate::{data::storage::data_file, navigation::is_private};
 use gtk::{gio, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -37,10 +37,10 @@ fn local_path(target: &str) -> PathBuf {
 }
 
 fn open(path: Option<PathBuf>) {
-    if let Some(uri) = path.and_then(|p| glib::filename_to_uri(p, None).ok()) {
-        if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
-            eprintln!("Failed to open: {e}");
-        }
+    if let Some(uri) = path.and_then(|p| glib::filename_to_uri(p, None).ok())
+        && let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>)
+    {
+        log::error!("Failed to open: {e}");
     }
 }
 
@@ -156,7 +156,7 @@ impl DownloadsPopup {
         trash.connect_clicked(move |_| {
             match gio::File::for_path(&*p.borrow()).trash(gio::Cancellable::NONE) {
                 Ok(()) => s.set_text("Deleted"),
-                Err(e) => eprintln!("Failed to delete: {e}"),
+                Err(e) => log::error!("Failed to delete: {e}"),
             }
         });
         for button in [&folder, &launch, &trash] {
@@ -257,7 +257,7 @@ impl DownloadsPopup {
                 row.done();
             }
             this.active.set(this.active.get().saturating_sub(1));
-            let wanted = crate::settings::get("show_downloads", "on") == "on";
+            let wanted = crate::data::settings::get("show_downloads", "on") == "on";
             if wanted && !canceled.get() && !panel::is_open(OPEN_CLASS) {
                 this.show();
             }
@@ -270,7 +270,8 @@ impl DownloadsPopup {
         self.generation.set(id);
         let this = self.clone();
         glib::timeout_add_seconds_local_once(HIDE_AFTER_SECS, move || {
-            if this.generation.get() == id && this.active.get() == 0 && !panel::is_open(OPEN_CLASS) {
+            if this.generation.get() == id && this.active.get() == 0 && !panel::is_open(OPEN_CLASS)
+            {
                 this.button.hide();
             }
         });

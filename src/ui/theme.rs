@@ -83,7 +83,7 @@ impl Theme {
             .css
             .load_from_data(format!("{colors}\n{BASE}").as_bytes())
         {
-            eprintln!("Failed to load style: {e}");
+            log::error!("Failed to load style: {e}");
         }
     }
 

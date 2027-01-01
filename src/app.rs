@@ -2,8 +2,11 @@ use crate::browser::Browser;
 use crate::navigation::{is_private, normalize_url};
 use crate::search::ENGINES;
 use crate::ui::{
-    background_menu, main_menu, search_menu, shortcuts, suggestions, theme::Theme,
-    titlebar::TitleBar, toolbar::Toolbar, widgets::{draggable, icon_button},
+    background_menu, main_menu, search_menu, shortcuts, suggestions,
+    theme::Theme,
+    titlebar::TitleBar,
+    toolbar::Toolbar,
+    widgets::{draggable, icon_button},
 };
 use gtk::prelude::*;
 use std::{cell::Cell, rc::Rc};
@@ -12,7 +15,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     gtk::init()?;
     gtk::glib::set_prgname(Some("luxline"));
     let window = gtk::ApplicationWindow::builder()
-        .title(if is_private() { "Luxline (Private)" } else { "Luxline" })
+        .title(if is_private() {
+            "Luxline (Private)"
+        } else {
+            "Luxline"
+        })
         .default_width(1100)
         .default_height(720)
         .icon_name("luxline")
@@ -67,27 +74,39 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         b.schedule_resize();
     });
     let b = browser.clone();
-    titlebar.strip.connect_size_allocate(move |_, _| b.schedule_resize());
+    titlebar
+        .strip
+        .connect_size_allocate(move |_, _| b.schedule_resize());
     let b = browser.clone();
-    titlebar.new_tab_button.connect_clicked(move |_| b.new_tab());
+    titlebar
+        .new_tab_button
+        .connect_clicked(move |_| b.new_tab());
 
     // Toolbar buttons
     let b = browser.clone();
     toolbar.back_button.connect_clicked(move |_| b.go_back());
     let b = browser.clone();
-    toolbar.forward_button.connect_clicked(move |_| b.go_forward());
+    toolbar
+        .forward_button
+        .connect_clicked(move |_| b.go_forward());
     let b = browser.clone();
     toolbar.reload_button.connect_clicked(move |_| b.reload());
     let b = browser.clone();
-    toolbar.bookmark_button.connect_clicked(move |_| b.toggle_bookmark());
+    toolbar
+        .bookmark_button
+        .connect_clicked(move |_| b.toggle_bookmark());
     background_menu::attach(&window, &gear, &browser);
     main_menu::attach(&toolbar.menu_button, &browser);
 
     // Address bar
     let b = browser.clone();
-    toolbar.address_bar.connect_changed(move |_| b.on_address_edited());
+    toolbar
+        .address_bar
+        .connect_changed(move |_| b.on_address_edited());
     let b = browser.clone();
-    toolbar.address_bar.connect_activate(move |entry| b.navigate(&entry.text()));
+    toolbar
+        .address_bar
+        .connect_activate(move |entry| b.navigate(&entry.text()));
     let b = browser.clone();
     toolbar.address_bar.connect_focus_in_event(move |_, _| {
         b.on_address_focus(true);
@@ -110,29 +129,35 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // First click on the address bar selects the whole URL
     let first_click = Rc::new(Cell::new(false));
     let flag = first_click.clone();
-    toolbar.address_bar.connect_button_press_event(move |entry, _| {
-        flag.set(!entry.is_focus());
-        gtk::glib::Propagation::Proceed
-    });
-    toolbar.address_bar.connect_button_release_event(move |entry, _| {
-        if first_click.replace(false) && entry.selection_bounds().is_none() {
-            entry.select_region(0, -1);
-        }
-        gtk::glib::Propagation::Proceed
-    });
+    toolbar
+        .address_bar
+        .connect_button_press_event(move |entry, _| {
+            flag.set(!entry.is_focus());
+            gtk::glib::Propagation::Proceed
+        });
+    toolbar
+        .address_bar
+        .connect_button_release_event(move |entry, _| {
+            if first_click.replace(false) && entry.selection_bounds().is_none() {
+                entry.select_region(0, -1);
+            }
+            gtk::glib::Propagation::Proceed
+        });
 
     // Icons inside the address bar: Shields, search engine, site information
     let b = browser.clone();
     let engine = selected.clone();
-    toolbar.address_bar.connect_icon_press(move |entry, position, _| {
-        if position == gtk::EntryIconPosition::Secondary {
-            b.show_shields();
-        } else if b.has_page() {
-            b.show_site_info();
-        } else {
-            search_menu::show(entry, &engine);
-        }
-    });
+    toolbar
+        .address_bar
+        .connect_icon_press(move |entry, position, _| {
+            if position == gtk::EntryIconPosition::Secondary {
+                b.show_shields();
+            } else if b.has_page() {
+                b.show_site_info();
+            } else {
+                search_menu::show(entry, &engine);
+            }
+        });
 
     shortcuts::connect(&window, &browser);
     let b = browser.clone();

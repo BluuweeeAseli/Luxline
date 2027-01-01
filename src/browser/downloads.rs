@@ -4,8 +4,8 @@ use super::{
 };
 use crate::ui::downloads_popup::DownloadsPopup;
 use crate::{
+    data::storage::{data_file, lock, write},
     navigation::is_private,
-    storage::{data_file, lock, write},
 };
 use gtk::{gio, glib, prelude::*};
 use std::{
@@ -33,7 +33,7 @@ fn update(remove: Option<&str>, new: Option<String>) {
     lines.extend(new);
     let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
     if let Err(e) = write(&data_file("downloads.tsv"), text) {
-        eprintln!("Failed to save downloads: {e}");
+        log::error!("Failed to save downloads: {e}");
     }
 }
 
@@ -48,7 +48,9 @@ pub(super) fn mark_popup(engine: &webkit2gtk::WebView) {
 // Close a popup that never showed a page. Doing it before the download has
 // ended would cancel the download
 fn close_empty_popup(download: &webkit2gtk::Download) {
-    let Some(view) = download.web_view() else { return };
+    let Some(view) = download.web_view() else {
+        return;
+    };
     let popup = unsafe { view.data::<()>(POPUP).is_some() };
     let empty = view
         .back_forward_list()
@@ -69,7 +71,7 @@ pub(super) fn watch(context: &webkit2gtk::WebContext, popup: DownloadsPopup) {
             let dir = super::settings_page::download_dir();
             let name = Path::new(suggested).file_name().and_then(|n| n.to_str());
             let name = name.unwrap_or("download");
-            let path = if crate::settings::get("ask_download", "off") == "on" {
+            let path = if crate::data::settings::get("ask_download", "off") == "on" {
                 super::settings_page::ask_path(&dir, name)
             } else {
                 let mut path = dir.join(name);
@@ -171,17 +173,17 @@ pub(super) fn handle(action: &str, items: &[&str]) {
         "dl-copy" => return gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(url),
         _ => None,
     };
-    if let Some(uri) = target.and_then(|p| glib::filename_to_uri(p, None).ok()) {
-        if let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
-            eprintln!("Failed to open: {e}");
-        }
+    if let Some(uri) = target.and_then(|p| glib::filename_to_uri(p, None).ok())
+        && let Err(e) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>)
+    {
+        log::error!("Failed to open: {e}");
     }
 }
 
 impl Browser {
     pub fn open_downloads(&self) {
         if let Err(e) = self.open_tab(Some("luxline://downloads".into())) {
-            eprintln!("Failed to open downloads: {e}");
+            log::error!("Failed to open downloads: {e}");
         }
     }
 }

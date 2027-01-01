@@ -12,7 +12,7 @@ fn app_file(base: PathBuf, name: &str) -> PathBuf {
     let ready = fs::create_dir_all(&dir)
         .and_then(|_| fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)));
     if let Err(e) = ready {
-        eprintln!("Failed to prepare {}: {e}", dir.display());
+        log::error!("Failed to prepare {}: {e}", dir.display());
     }
     dir.join(name)
 }

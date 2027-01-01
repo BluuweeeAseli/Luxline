@@ -1,6 +1,6 @@
 use crate::{
+    data::storage::{data_file, lock, write},
     navigation::is_private,
-    storage::{data_file, lock, write},
 };
 use gtk::glib;
 use std::{fs, io};
@@ -24,7 +24,12 @@ fn save(lines: &[&str]) -> io::Result<()> {
 
 // Newest first
 pub fn list() -> Vec<Visit> {
-    load()
+    parse(&load())
+}
+
+// One visit per line: time, address, title, separated by tabs
+fn parse(content: &str) -> Vec<Visit> {
+    content
         .lines()
         .rev()
         .filter_map(|line| {
@@ -57,7 +62,7 @@ pub fn add(url: &str, title: &str) {
     lines.push(&line);
     let skip = lines.len().saturating_sub(LIMIT);
     if let Err(e) = save(&lines[skip..]) {
-        eprintln!("Failed to save history: {e}");
+        log::error!("Failed to save history: {e}");
     }
 }
 
@@ -65,17 +70,40 @@ pub fn add(url: &str, title: &str) {
 pub fn delete(ids: &[&str]) -> io::Result<()> {
     let _lock = lock();
     let content = load();
-    let lines: Vec<&str> = content
+    save(&without(&content, ids))
+}
+
+fn without<'a>(content: &'a str, ids: &[&str]) -> Vec<&'a str> {
+    content
         .lines()
         .filter(|line| {
             let id = line.rsplit_once('\t').map_or(*line, |(id, _)| id);
             !ids.contains(&id)
         })
-        .collect();
-    save(&lines)
+        .collect()
 }
 
 pub fn clear() -> io::Result<()> {
     let _lock = lock();
     save(&[])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = "1\thttps://a.test/\tA\nbroken line\n2\thttps://b.test/\tB";
+
+    #[test]
+    fn lists_newest_first_and_skips_broken_lines() {
+        let visits = parse(TEXT);
+        assert_eq!(visits.len(), 2);
+        assert_eq!((visits[0].time, visits[0].title.as_str()), (2, "B"));
+    }
+
+    #[test]
+    fn deletes_by_time_and_address() {
+        let left = without(TEXT, &["1\thttps://a.test/"]);
+        assert_eq!(left, ["broken line", "2\thttps://b.test/\tB"]);
+    }
 }

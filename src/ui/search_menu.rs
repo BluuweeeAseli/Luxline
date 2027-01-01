@@ -1,13 +1,22 @@
 // Search engine picker on the address bar icon
-use super::{panel, widgets::{menu_row, symbol}};
+use super::{
+    panel,
+    widgets::{menu_row, symbol},
+};
 use crate::assets;
-use crate::search::{load_selected, save_selected, SearchEngine, ENGINES};
+use crate::search::{ENGINES, SearchEngine, load_selected, save_selected};
 use gtk::{glib, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
 pub fn show_engine(entry: &gtk::Entry, engine: &SearchEngine) {
-    entry.set_icon_from_pixbuf(gtk::EntryIconPosition::Primary, assets::pixbuf(engine.icon).as_ref());
-    entry.set_icon_tooltip_text(gtk::EntryIconPosition::Primary, Some("Change search engine"));
+    entry.set_icon_from_pixbuf(
+        gtk::EntryIconPosition::Primary,
+        assets::pixbuf(engine.icon).as_ref(),
+    );
+    entry.set_icon_tooltip_text(
+        gtk::EntryIconPosition::Primary,
+        Some("Change search engine"),
+    );
     entry.set_placeholder_text(Some(&format!("Search {} or type a URL", engine.name)));
 }
 

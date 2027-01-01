@@ -1,12 +1,15 @@
 use super::widgets::{icon_button, menu_row, symbol};
+use crate::navigation::belongs_to;
 use gtk::{gio, glib, prelude::*};
-use webkit2gtk::{WebViewExt, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes};
+use webkit2gtk::{
+    WebViewExt, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
+};
 
-pub fn show_icon(entry: &gtk::Entry, url: &str, dark: bool) {
+pub fn show_icon(entry: &gtk::Entry, url: &str, dark: bool, bad_certificate: bool) {
     let position = gtk::EntryIconPosition::Primary;
     if url.starts_with("luxline://") {
         entry.set_icon_from_pixbuf(position, crate::assets::tab_icon(dark).as_ref());
-    } else if url.starts_with("https://") {
+    } else if url.starts_with("https://") && !bad_certificate {
         entry.set_icon_from_icon_name(position, Some("channel-secure-symbolic"));
     } else {
         entry.set_icon_from_icon_name(position, Some("channel-insecure-symbolic"));
@@ -70,11 +73,6 @@ fn link(icon: &str, text: &str) -> gtk::Button {
     menu_row(Some(&symbol(icon)), text, Some(arrow.upcast_ref()))
 }
 
-// Data is stored per domain, which also covers its subdomains
-fn belongs_to(host: &str, domain: &str) -> bool {
-    host == domain || host.ends_with(&format!(".{domain}"))
-}
-
 // Fill the "Cookies and site data" page with what is stored for this host
 fn load_site_data(page: &gtk::Box, engine: &webkit2gtk::WebView, host: &str) {
     let status = label("Checking…");
@@ -89,33 +87,46 @@ fn load_site_data(page: &gtk::Box, engine: &webkit2gtk::WebView, host: &str) {
     };
     let host = host.to_string();
     let m = manager.clone();
-    manager.fetch(WebsiteDataTypes::ALL, gio::Cancellable::NONE, move |result| {
-        let found: Vec<_> = result
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|data| data.name().is_some_and(|name| belongs_to(&host, &name)))
-            .collect();
-        if found.is_empty() {
-            status.set_text("This site has not stored any data");
-            return;
-        }
-        let names: Vec<String> = found.iter().filter_map(|d| d.name()).map(Into::into).collect();
-        status.set_text(&format!(
-            "Stored data for {}. Deleting it may sign you out.",
-            names.join(", ")
-        ));
-        delete.show();
-        delete.connect_clicked(move |button| {
-            let data: Vec<_> = found.iter().collect();
-            m.remove(WebsiteDataTypes::ALL, &data, gio::Cancellable::NONE, |result| {
-                if let Err(e) = result {
-                    eprintln!("Failed to delete site data: {e}");
-                }
+    manager.fetch(
+        WebsiteDataTypes::ALL,
+        gio::Cancellable::NONE,
+        move |result| {
+            let found: Vec<_> = result
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|data| data.name().is_some_and(|name| belongs_to(&host, &name)))
+                .collect();
+            if found.is_empty() {
+                status.set_text("This site has not stored any data");
+                return;
+            }
+            let names: Vec<String> = found
+                .iter()
+                .filter_map(|d| d.name())
+                .map(Into::into)
+                .collect();
+            status.set_text(&format!(
+                "Stored data for {}. Deleting it may sign you out.",
+                names.join(", ")
+            ));
+            delete.show();
+            delete.connect_clicked(move |button| {
+                let data: Vec<_> = found.iter().collect();
+                m.remove(
+                    WebsiteDataTypes::ALL,
+                    &data,
+                    gio::Cancellable::NONE,
+                    |result| {
+                        if let Err(e) = result {
+                            log::error!("Failed to delete site data: {e}");
+                        }
+                    },
+                );
+                status.set_text("Site data deleted");
+                button.hide();
             });
-            status.set_text("Site data deleted");
-            button.hide();
-        });
-    });
+        },
+    );
 }
 
 // `site_settings` opens the settings of this site (the Shields panel)
@@ -166,7 +177,11 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView, site_settings: imp
         text.style_context().add_class("panel-text");
         main.add(&text);
     } else {
-        let icon = if secure { "channel-secure-symbolic" } else { "channel-insecure-symbolic" };
+        let icon = if secure {
+            "channel-secure-symbolic"
+        } else {
+            "channel-insecure-symbolic"
+        };
         let connection = link(icon, status);
         let s = stack.clone();
         connection.connect_clicked(move |_| s.set_visible_child_name("connection"));
@@ -186,7 +201,11 @@ pub fn show(entry: &gtk::Entry, engine: &webkit2gtk::WebView, site_settings: imp
 
         let cookies = link("drive-harddisk-symbolic", "Cookies and site data");
         let data_page = subpage(&stack, "cookies", "Cookies and site data");
-        let (s, engine, name) = (stack.clone(), engine.clone(), host.split(':').next().unwrap_or(host).to_string());
+        let (s, engine, name) = (
+            stack.clone(),
+            engine.clone(),
+            host.split(':').next().unwrap_or(host).to_string(),
+        );
         let loaded = std::cell::Cell::new(false);
         cookies.connect_clicked(move |_| {
             if !loaded.replace(true) {

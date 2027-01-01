@@ -37,7 +37,7 @@ pub(super) fn open_window(url: &str, private: bool) {
         command.spawn()
     });
     if let Err(e) = spawned {
-        eprintln!("Failed to open window: {e}");
+        log::error!("Failed to open window: {e}");
     }
 }
 
@@ -75,14 +75,14 @@ impl Browser {
         let Ok(destination) = gtk::glib::filename_to_uri(&path, None) else {
             return;
         };
-        let download: Option<webkit2gtk::Download> = engine.download_uri(url).into();
+        let download: Option<webkit2gtk::Download> = engine.download_uri(url);
         if let Some(download) = download {
             download.set_allow_overwrite(true); // already confirmed in the dialog
             download.connect_decide_destination(move |download, _| {
                 download.set_destination(&destination);
                 true
             });
-            download.connect_failed(|_, e| eprintln!("Download failed: {e}"));
+            download.connect_failed(|_, e| log::error!("Download failed: {e}"));
         }
     }
 
@@ -90,7 +90,7 @@ impl Browser {
     fn open_in_background(&self, url: String) {
         let current = self.stack.visible_child();
         if let Err(e) = self.open_tab(Some(url)) {
-            eprintln!("Failed to open tab: {e}");
+            log::error!("Failed to open tab: {e}");
         }
         if let Some(page) = current {
             self.switch_to(&page);

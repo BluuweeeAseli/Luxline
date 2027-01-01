@@ -34,8 +34,21 @@ fn page_icon(url: &str, dark: bool) -> Option<gtk::gdk_pixbuf::Pixbuf> {
     };
     let shade = if dark { 0.93 } else { 0.13 };
     let color = gtk::gdk::RGBA::new(shade, shade, shade, 1.0);
-    let info = gtk::IconTheme::default()?.lookup_icon(name, 16, gtk::IconLookupFlags::FORCE_SIZE)?;
-    info.load_symbolic(&color, None, None, None).ok().map(|(pixbuf, _)| pixbuf)
+    let info =
+        gtk::IconTheme::default()?.lookup_icon(name, 16, gtk::IconLookupFlags::FORCE_SIZE)?;
+    info.load_symbolic(&color, None, None, None)
+        .ok()
+        .map(|(pixbuf, _)| pixbuf)
+}
+
+// A page's icon at the size used in tabs
+fn small_icon(surface: gtk::cairo::Surface) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    let s = gtk::cairo::ImageSurface::try_from(surface).ok()?;
+    gtk::gdk::pixbuf_get_from_surface(&s, 0, 0, s.width(), s.height())?.scale_simple(
+        16,
+        16,
+        gtk::gdk_pixbuf::InterpType::Bilinear,
+    )
 }
 
 fn globe(cr: &gtk::cairo::Context, radius: f64) {
@@ -66,16 +79,19 @@ impl TabIcon {
         icon.area.set_size_request(18, 18);
         icon.area.set_valign(gtk::Align::Center);
 
-        let (pixbuf, loading, angle) =
-            (icon.pixbuf.clone(), icon.loading.clone(), icon.angle.clone());
+        let (pixbuf, loading, angle) = (
+            icon.pixbuf.clone(),
+            icon.loading.clone(),
+            icon.angle.clone(),
+        );
         let asleep = icon.asleep.clone();
         icon.area.connect_draw(move |area, cr| {
+            let color = area.style_context().color(area.state_flags());
             if let Some(pixbuf) = pixbuf.borrow().as_ref() {
                 cr.set_source_pixbuf(pixbuf, 1.0, 1.0);
                 let _ = cr.paint_with_alpha(if asleep.get() { 0.55 } else { 1.0 });
                 return glib::Propagation::Proceed;
             }
-            let color = area.style_context().color(area.state_flags());
             let alpha = if asleep.get() { 0.4 } else { color.alpha() };
             cr.set_source_rgba(color.red(), color.green(), color.blue(), alpha);
             cr.set_line_width(1.1);
@@ -113,13 +129,7 @@ impl TabIcon {
         } else if loading {
             None
         } else {
-            engine
-                .favicon()
-                .and_then(|surface| gtk::cairo::ImageSurface::try_from(surface).ok())
-                .and_then(|s| {
-                    gtk::gdk::pixbuf_get_from_surface(&s, 0, 0, s.width(), s.height())
-                })
-                .and_then(|p| p.scale_simple(16, 16, gtk::gdk_pixbuf::InterpType::Bilinear))
+            engine.favicon().and_then(small_icon)
         };
         *self.pixbuf.borrow_mut() = pixbuf;
         self.loading.set(loading);
@@ -154,6 +164,17 @@ impl TabIcon {
         }
         drop(pixbuf);
         self.area.queue_draw();
+    }
+
+    // Icon of a tab that has not been loaded yet
+    pub(super) fn show_saved(&self, surface: gtk::cairo::Surface) {
+        if !self.asleep.get() {
+            return;
+        }
+        if let Some(icon) = small_icon(surface) {
+            *self.pixbuf.borrow_mut() = Some(icon);
+            self.sleep(); // turn it grey
+        }
     }
 
     pub(super) fn wake(&self, engine: &webkit2gtk::WebView, dark: bool) {

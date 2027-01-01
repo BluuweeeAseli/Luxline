@@ -54,10 +54,15 @@ pub fn init(window: &gtk::ApplicationWindow, overlay: &gtk::Overlay) {
 // Clicks on the toolbar do not move the focus by themselves. Without this a
 // drop-down inside the page (as in Settings) stays open under a toolbar popup
 fn blur_page(gesture: &gtk::GestureMultiPress, target: &gtk::Widget) {
-    let Some(window) = gesture.widget().and_then(|w| w.downcast::<gtk::Window>().ok()) else {
+    let Some(window) = gesture
+        .widget()
+        .and_then(|w| w.downcast::<gtk::Window>().ok())
+    else {
         return;
     };
-    let page_focused = window.focused_widget().is_some_and(|w| w.is::<webkit2gtk::WebView>());
+    let page_focused = window
+        .focused_widget()
+        .is_some_and(|w| w.is::<webkit2gtk::WebView>());
     if page_focused && !target.is::<webkit2gtk::WebView>() {
         window.set_focus(None::<&gtk::Widget>);
     }
@@ -120,12 +125,7 @@ pub fn is_open(class: &str) -> bool {
 }
 
 // Panel below the toolbar, aligned with the left or right edge of `anchor`
-pub fn open(
-    anchor: &impl IsA<gtk::Widget>,
-    content: &gtk::Box,
-    right: bool,
-    class: &'static str,
-) {
+pub fn open(anchor: &impl IsA<gtk::Widget>, content: &gtk::Box, right: bool, class: &'static str) {
     // A second click on the icon closes the panel. If the click that closed it
     // is the one opening it again, leave it closed
     let same = is_open(class)
@@ -149,7 +149,9 @@ pub fn open(
     panel.set_valign(gtk::Align::Start);
     panel.connect_button_press_event(|_, _| glib::Propagation::Stop);
 
-    let (x, _) = anchor.translate_coordinates(&overlay, 0, 0).unwrap_or((0, 0));
+    let (x, _) = anchor
+        .translate_coordinates(&overlay, 0, 0)
+        .unwrap_or((0, 0));
     if right {
         panel.set_halign(gtk::Align::End);
         let end = overlay.allocated_width() - x - anchor.allocated_width();

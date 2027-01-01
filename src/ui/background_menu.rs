@@ -4,7 +4,7 @@ use gtk::prelude::*;
 fn finish(result: std::io::Result<()>, browser: &Browser) {
     match result {
         Ok(()) => browser.refresh_backgrounds(),
-        Err(e) => eprintln!("Failed to save background: {e}"),
+        Err(e) => log::error!("Failed to save background: {e}"),
     }
 }
 
@@ -20,7 +20,12 @@ pub fn attach(window: &gtk::ApplicationWindow, button: &gtk::Button, browser: &B
         if dialog.run() == gtk::ResponseType::Ok {
             let c = dialog.rgba();
             let byte = |v: f64| (v * 255.0).round() as u8;
-            let hex = format!("#{:02x}{:02x}{:02x}", byte(c.red()), byte(c.green()), byte(c.blue()));
+            let hex = format!(
+                "#{:02x}{:02x}{:02x}",
+                byte(c.red()),
+                byte(c.green()),
+                byte(c.blue())
+            );
             finish(background::set_color(&hex), &b);
         }
         dialog.close();
@@ -39,10 +44,10 @@ pub fn attach(window: &gtk::ApplicationWindow, button: &gtk::Button, browser: &B
         filter.set_name(Some("Images"));
         filter.add_pixbuf_formats();
         dialog.add_filter(filter);
-        if dialog.run() == gtk::ResponseType::Accept {
-            if let Some(path) = dialog.filename() {
-                finish(background::set_image(&path), &b);
-            }
+        if dialog.run() == gtk::ResponseType::Accept
+            && let Some(path) = dialog.filename()
+        {
+            finish(background::set_image(&path), &b);
         }
     });
 

@@ -87,3 +87,8 @@ messagedialog.csd, messagedialog decoration { border-radius: 14px; }
 #site-info .engine-list button.menu-row { padding-left: 7px; }
 #site-info .panel-title { font-weight: bold; padding: 4px 10px; }
 #site-info .panel-text { padding: 4px 10px 6px 10px; }
+
+/* A sleeping tab also dims its title */
+.tab.sleeping label { opacity: 0.6; }
+
+.tab.dragging { opacity: 0.75; }

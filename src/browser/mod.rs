@@ -1,11 +1,11 @@
 mod close_warning;
 mod context_menu;
 mod counter;
+mod dns;
 mod downloads;
 mod history_page;
-mod lists;
-mod dns;
 mod https;
+mod lists;
 mod pinned;
 mod settings_page;
 mod shields;
@@ -14,10 +14,10 @@ mod tab_icon;
 mod tab_menu;
 mod tabs;
 
-use crate::bookmarks;
+use crate::data::bookmarks;
+use crate::data::storage::data_file;
 use crate::navigation::{display_url, normalize_url};
 use crate::search::ENGINES;
-use crate::storage::data_file;
 use crate::ui::downloads_popup::DownloadsPopup;
 use crate::ui::{search_menu, site_info, theme::page_color, titlebar::TitleBar, toolbar::Toolbar};
 use gtk::prelude::*;
@@ -81,7 +81,7 @@ impl Browser {
             context: {
                 let folder = data_file("webdata"); // cookies and site data
                 if let Err(e) = std::fs::create_dir_all(&folder) {
-                    eprintln!("Failed to create web data folder: {e}");
+                    log::error!("Failed to create web data folder: {e}");
                 }
                 Rc::new(RefCell::new(WebContext::new(Some(folder))))
             },
@@ -171,7 +171,8 @@ impl Browser {
         if url.is_empty() {
             search_menu::show_engine(&self.address_bar, &ENGINES[self.selected.get()]);
         } else {
-            site_info::show_icon(&self.address_bar, &url, self.dark.get());
+            let bad_certificate = self.certificate_failed(engine, &url);
+            site_info::show_icon(&self.address_bar, &url, self.dark.get(), bad_certificate);
         }
         self.back_button.set_sensitive(engine.can_go_back());
         self.forward_button.set_sensitive(engine.can_go_forward());
@@ -319,7 +320,7 @@ impl Browser {
             return;
         }
         if let Err(e) = bookmarks::toggle(&url) {
-            eprintln!("Failed to save bookmark: {e}");
+            log::error!("Failed to save bookmark: {e}");
         }
         self.show_bookmark_state(&url);
     }

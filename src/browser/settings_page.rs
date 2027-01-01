@@ -1,10 +1,11 @@
 use super::{
+    Browser,
     history_page::{js, token},
-    lists, Browser,
+    lists,
 };
 use crate::{
+    data::settings,
     search::{self, ENGINES},
-    settings,
 };
 use gtk::{glib, prelude::*};
 use std::path::{Path, PathBuf};
@@ -28,7 +29,9 @@ pub(super) fn ask_path(dir: &Path, name: &str) -> Option<PathBuf> {
     dialog.set_do_overwrite_confirmation(true);
     dialog.set_current_folder(dir);
     dialog.set_current_name(name);
-    (dialog.run() == gtk::ResponseType::Accept).then(|| dialog.filename()).flatten()
+    (dialog.run() == gtk::ResponseType::Accept)
+        .then(|| dialog.filename())
+        .flatten()
 }
 
 pub(super) fn render() -> String {
@@ -48,6 +51,7 @@ pub(super) fn render() -> String {
         ("ask_download", settings::get("ask_download", "off")),
         ("show_downloads", settings::get("show_downloads", "on")),
         ("sleep_tabs", settings::get("sleep_tabs", "off")),
+        ("lazy_tabs", settings::get("lazy_tabs", "off")),
         ("mode", settings::get("mode", "standard")),
         ("scripts", settings::get("scripts", "off")),
         ("fingerprint", settings::get("fingerprint", "off")),
@@ -58,7 +62,10 @@ pub(super) fn render() -> String {
         ("search_engine", search::normal_name().trim().to_string()),
         ("private_engine", search::private_name()),
     ];
-    let mut data: Vec<String> = values.iter().map(|(k, v)| format!("{k}:{}", js(v))).collect();
+    let mut data: Vec<String> = values
+        .iter()
+        .map(|(k, v)| format!("{k}:{}", js(v)))
+        .collect();
     data.push(format!("lists:[{}]", lists.join(",")));
     data.push(format!("engines:[{}]", engines.join(",")));
     include_str!("../../assets/pages/settings.html")
@@ -69,7 +76,7 @@ pub(super) fn render() -> String {
 impl Browser {
     pub fn open_settings(&self, section: &str) {
         if let Err(e) = self.open_tab(Some(format!("luxline://settings/{section}"))) {
-            eprintln!("Failed to open settings: {e}");
+            log::error!("Failed to open settings: {e}");
         }
     }
 
@@ -101,10 +108,18 @@ impl Browser {
                     _ => {}
                 }
                 let list = lists::LISTS.iter().find(|l| format!("list_{}", l.0) == key);
-                let known =
-                    [
-                    "ask_download", "show_downloads", "mode", "scripts", "fingerprint", "cookies",
-                    "https_only", "dns", "dns_custom", "sleep_tabs",
+                let known = [
+                    "ask_download",
+                    "show_downloads",
+                    "mode",
+                    "scripts",
+                    "fingerprint",
+                    "cookies",
+                    "https_only",
+                    "dns",
+                    "dns_custom",
+                    "sleep_tabs",
+                    "lazy_tabs",
                 ];
                 if list.is_none() && !known.contains(&key) {
                     return true;
@@ -126,11 +141,11 @@ impl Browser {
                         Some("Select"),
                         Some("Cancel"),
                     );
-                    if dialog.run() == gtk::ResponseType::Accept {
-                        if let Some(path) = dialog.filename() {
-                            settings::set("download_dir", &path.display().to_string());
-                            browser.reload();
-                        }
+                    if dialog.run() == gtk::ResponseType::Accept
+                        && let Some(path) = dialog.filename()
+                    {
+                        settings::set("download_dir", &path.display().to_string());
+                        browser.reload();
                     }
                 });
                 true

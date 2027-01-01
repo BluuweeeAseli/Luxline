@@ -1,9 +1,13 @@
-use super::{cookie_setting, host_of};
+use super::{
+    cookie_setting,
+    rules::{fingerprint_choice, with_fingerprint_choice},
+};
 use crate::browser::Browser;
+use crate::navigation::site_of;
 use crate::{
+    data::settings,
+    data::storage::{config_file, write},
     navigation::is_private,
-    settings,
-    storage::{config_file, write},
 };
 use gtk::{glib, prelude::*};
 use std::fs;
@@ -61,23 +65,16 @@ thread_local! {
     );
 }
 
-// Per-site choices, one "host<TAB>0|1" per line
-fn fingerprint_sites() -> Vec<String> {
-    let text = fs::read_to_string(config_file("fingerprint-sites")).unwrap_or_default();
-    text.lines().map(String::from).collect()
+// Per-site choices
+fn fingerprint_choices() -> String {
+    fs::read_to_string(config_file("fingerprint-sites")).unwrap_or_default()
 }
 
 fn fingerprint_on(host: &str) -> bool {
     if host.is_empty() {
         return false;
     }
-    fingerprint_sites()
-        .iter()
-        .find_map(|l| {
-            l.split_once('\t')
-                .filter(|(h, _)| *h == host)
-                .map(|(_, v)| v == "1")
-        })
+    fingerprint_choice(&fingerprint_choices(), host)
         .unwrap_or_else(|| settings::get("fingerprint", "off") == "on")
 }
 
@@ -119,7 +116,7 @@ impl Browser {
         let Some(engine) = self.current_engine() else {
             return;
         };
-        let host = host_of(&Self::url_of(&engine));
+        let host = site_of(&Self::url_of(&engine)).to_string();
         if host.is_empty() {
             return;
         }
@@ -206,11 +203,9 @@ impl Browser {
         fingerprint.set_active(fingerprint_on(&host));
         let (h, r) = (host.clone(), refresh.clone());
         fingerprint.connect_active_notify(move |s| {
-            let mut sites = fingerprint_sites();
-            sites.retain(|l| l.split('\t').next() != Some(h.as_str()));
-            sites.push(format!("{h}\t{}", s.is_active() as u8));
-            if let Err(e) = write(&config_file("fingerprint-sites"), sites.join("\n")) {
-                eprintln!("Failed to save setting: {e}");
+            let choices = with_fingerprint_choice(&fingerprint_choices(), &h, s.is_active());
+            if let Err(e) = write(&config_file("fingerprint-sites"), choices) {
+                log::error!("Failed to save setting: {e}");
             }
             r();
         });

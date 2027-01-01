@@ -10,11 +10,11 @@
 
 ## Fitur
 
-- **Tab**: pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
-- **Sleep inactive tabs** (nonaktif secara bawaan): melepas memori dari tab yang tidak dipakai selama 10 menit
+- **Tab**: geser untuk mengatur urutan, pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
+- **Performa** (keduanya nonaktif secara bawaan): menidurkan tab yang tidak dipakai selama 10 menit untuk melepas memori, dan memuat pinned tab hanya saat dibuka
 - **Input URL**: saran dari bookmark dan history, 7 search engine, dengan pilihan terpisah untuk private window
 - **Shields**: blokir iklan dan pelacak, dengan pengaturan per situs, daftar filter, dan perlindungan canvas fingerprinting
-- **Mode HTTPS-only** (aktif secara bawaan): memberi peringatan sebelum membuka situs yang tidak aman
+- **Mode HTTPS-only** (aktif secara bawaan): memberi peringatan sebelum membuka situs yang tidak aman, dan tidak pernah melanjutkan ke sertifikat yang rusak
 - **Secure DNS** (DNS-over-HTTPS): Cloudflare, Google, CleanBrowsing, NextDNS, OpenDNS, atau provider sendiri
 - **Halaman web dalam sandbox**
 - **History, bookmark, dan download** lengkap dengan progress, serta opsi menampilkan download saat selesai
@@ -67,6 +67,10 @@ git clone https://github.com/BluuweeeAseli/Luxline.git
 cd Luxline
 cargo run --release
 ```
+
+## Mengatasi masalah
+
+Error dicatat di `~/.local/share/luxline/luxline.log`. Untuk detail lebih lengkap, jalankan `LUXLINE_LOG=debug luxline`. Private window tidak menulis apa pun ke file ini.
 
 ## Daftar filter
 

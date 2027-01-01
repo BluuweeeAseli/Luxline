@@ -55,11 +55,10 @@ impl Browser {
             }
             let engine = Engine::new_with_filter_set(set);
             for (tab, url, source, kind) in requests {
-                let blocked = Request::new(&url, &source, &kind, "get")
-                    .is_ok_and(|request| {
-                        let r = engine.check_network_request(&request);
-                        r.filter.is_some() && (r.exception.is_none() || r.important)
-                    });
+                let blocked = Request::new(&url, &source, &kind, "get").is_ok_and(|request| {
+                    let r = engine.check_network_request(&request);
+                    r.filter.is_some() && (r.exception.is_none() || r.important)
+                });
                 if blocked && answer.send((tab, url)).is_err() {
                     break;
                 }
@@ -75,10 +74,8 @@ impl Browser {
                     changed |= tab.blocked.insert(url);
                 }
             }
-            if changed {
-                if let Some(engine) = browser.current_engine() {
-                    browser.show_shield(&Self::url_of(&engine));
-                }
+            if changed && let Some(engine) = browser.current_engine() {
+                browser.show_shield(&Self::url_of(&engine));
             }
             glib::ControlFlow::Continue
         });
@@ -127,6 +124,7 @@ impl Browser {
         let side = gtk::EntryIconPosition::Secondary;
         let icon = url.starts_with("http").then_some("security-high-symbolic");
         self.address_bar.set_icon_from_icon_name(side, icon);
-        self.address_bar.set_icon_tooltip_text(side, icon.map(|_| "Shields"));
+        self.address_bar
+            .set_icon_tooltip_text(side, icon.map(|_| "Shields"));
     }
 }

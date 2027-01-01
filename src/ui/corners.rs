@@ -14,7 +14,10 @@ pub fn round_bottom(area: &gtk::Overlay, titlebar: &gtk::HeaderBar) {
             .get::<i32>()
             .unwrap_or(0) as f64;
         if radius > 0.0 {
-            let (w, h) = (area.allocated_width() as f64, area.allocated_height() as f64);
+            let (w, h) = (
+                area.allocated_width() as f64,
+                area.allocated_height() as f64,
+            );
             let _ = cr.save();
             cr.set_operator(cairo::Operator::Clear);
             cr.new_path();
