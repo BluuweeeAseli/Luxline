@@ -21,7 +21,8 @@ fn copy_text(text: &str) {
     gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text(text);
 }
 
-pub(super) fn open_window(url: &str, private: bool) {
+// A window of the other kind (private or not) is a program of its own
+fn start_program(url: &str, private: bool) {
     // An AppImage must be started again through its own file
     let program = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
@@ -105,6 +106,7 @@ impl Browser {
 
         let browser = self.clone();
         engine.connect_context_menu(move |engine, menu, _, hit| {
+            let browser = browser.owner(engine);
             let link = hit.link_uri().map(|u| u.to_string());
             let image = hit.image_uri().map(|u| u.to_string());
             if link.is_none() && image.is_none() {
@@ -117,16 +119,16 @@ impl Browser {
                 add_item(menu, "link-tab", "Open link in new tab", move || {
                     b.open_in_background(u.clone())
                 });
-                let u = url.clone();
+                let (b, u) = (browser.clone(), url.clone());
                 add_item(menu, "link-window", "Open link in new window", move || {
-                    open_window(&u, is_private())
+                    b.open_window(&u, is_private())
                 });
-                let u = url.clone();
+                let (b, u) = (browser.clone(), url.clone());
                 add_item(
                     menu,
                     "link-private",
                     "Open link in private window",
-                    move || open_window(&u, true),
+                    move || b.open_window(&u, true),
                 );
                 separator(menu);
                 let (b, e, u) = (browser.clone(), engine.clone(), url.clone());
@@ -188,7 +190,21 @@ impl Browser {
         });
     }
 
+    // Tabs can be dragged between windows of the same program
+    fn open_window(&self, url: &str, private: bool) {
+        if private != is_private() {
+            return start_program(url, private);
+        }
+        let target = crate::app::open_window(Some(self));
+        target.show_window();
+        if url.is_empty() {
+            target.new_tab();
+        } else if let Err(e) = target.open_tab(Some(url.into())) {
+            log::error!("Failed to open window: {e}");
+        }
+    }
+
     pub fn new_window(&self, private: bool) {
-        open_window("", private);
+        self.open_window("", private);
     }
 }

@@ -8,6 +8,7 @@ mod logger;
 mod navigation;
 mod search;
 mod ui;
+mod update;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Sandbox web pages. Set before GTK/WebKit start, while there is only one thread.

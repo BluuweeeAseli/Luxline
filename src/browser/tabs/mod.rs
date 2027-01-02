@@ -1,11 +1,14 @@
 // The tab list: the `Tab` type, opening tabs and switching between them
+mod carry;
 mod close;
 mod create;
+mod detach;
 mod drag;
 mod layout;
 mod page;
 mod pin;
 pub(super) mod rules;
+pub(super) use drag::Slide;
 
 use super::{Browser, pinned, tab_icon::TabIcon};
 use crate::data::settings;

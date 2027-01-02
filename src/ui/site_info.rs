@@ -5,12 +5,32 @@ use webkit2gtk::{
     WebViewExt, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
+// Drawn here, as icon themes have nothing like it
+fn sliders(dark: bool) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    let surface = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, 16, 16).ok()?;
+    let cr = gtk::cairo::Context::new(&surface).ok()?;
+    let shade = if dark { 0.78 } else { 0.37 };
+    cr.set_source_rgb(shade, shade, shade);
+    cr.set_line_width(1.5);
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    // A knob on the left above, on the right below, each with its line
+    for (knob, y, from, to) in [(4.0, 4.5, 8.5, 14.0), (12.0, 11.5, 2.0, 7.5)] {
+        cr.new_sub_path();
+        cr.arc(knob, y, 2.2, 0.0, 2.0 * std::f64::consts::PI);
+        cr.move_to(from, y);
+        cr.line_to(to, y);
+        cr.stroke().ok()?;
+    }
+    drop(cr);
+    gtk::gdk::pixbuf_get_from_surface(&surface, 0, 0, 16, 16)
+}
+
 pub fn show_icon(entry: &gtk::Entry, url: &str, dark: bool, bad_certificate: bool) {
     let position = gtk::EntryIconPosition::Primary;
     if url.starts_with("luxline://") {
         entry.set_icon_from_pixbuf(position, crate::assets::tab_icon(dark).as_ref());
     } else if url.starts_with("https://") && !bad_certificate {
-        entry.set_icon_from_icon_name(position, Some("channel-secure-symbolic"));
+        entry.set_icon_from_pixbuf(position, sliders(dark).as_ref());
     } else {
         entry.set_icon_from_icon_name(position, Some("channel-insecure-symbolic"));
     }

@@ -143,11 +143,12 @@ impl Browser {
     }
 
     pub(super) fn apply_all(&self) {
-        let engines: Vec<_> = self
-            .tabs
-            .borrow()
+        let engines: Vec<_> = Self::all()
             .iter()
-            .map(|t| t.webview.webview())
+            .flat_map(|browser| {
+                let tabs = browser.tabs.borrow();
+                tabs.iter().map(|t| t.webview.webview()).collect::<Vec<_>>()
+            })
             .collect();
         for engine in engines {
             self.apply_shields(&engine);

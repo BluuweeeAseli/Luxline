@@ -1,7 +1,7 @@
 // Building a new tab: its web page and its button in the title bar
 use super::{
     ANIMATION_MS, Start, Tab,
-    rules::{ICON_GAP, TAB_HEIGHT, TAB_SPACING},
+    rules::{ICON_GAP, TAB_GAP, TAB_HEIGHT, TAB_SPACING},
 };
 use crate::browser::{Browser, counter, sleep, tab_icon::TabIcon};
 use crate::navigation::is_private;
@@ -89,10 +89,15 @@ impl Browser {
             .with_focused(false)
             .with_incognito(is_private())
             .with_initialization_script(counter::SCRIPT)
-            .with_ipc_handler(move |request| browser.on_page_message(&source, request.body()));
+            .with_ipc_handler(move |request| {
+                browser
+                    .owner(&source)
+                    .on_page_message(&source, request.body())
+            });
         let browser = self.clone();
         let builder = builder.with_new_window_req_handler(move |url, features| {
-            browser.open_from_page(&url, &features.opener.webview)
+            let opener = &features.opener.webview;
+            browser.owner(opener).open_from_page(&url, opener)
         });
         let builder = match start {
             Start::FromPage(opener) => builder.with_related_view(opener.clone()),
@@ -108,9 +113,9 @@ impl Browser {
         let button = gtk::EventBox::new(); // EventBox lets a plain box receive clicks
         button.style_context().add_class("tab");
         button.set_size_request(TAB_HEIGHT, TAB_HEIGHT);
-        button.set_valign(gtk::Align::Center);
-        button.set_margin_top(4);
-        button.set_margin_bottom(4);
+        button.set_valign(gtk::Align::End); // tabs stand on the toolbar
+        button.set_margin_top(TAB_GAP);
+        button.set_margin_bottom(TAB_GAP);
         button.set_margin_end(TAB_SPACING); // space between tabs
 
         // The "hover" class is set by hand so it works reliably on an EventBox
@@ -151,7 +156,11 @@ impl Browser {
 
         let browser = self.clone();
         let closing_page = page.clone();
-        close_button.connect_clicked(move |_| browser.close_tab(closing_page.upcast_ref()));
+        close_button.connect_clicked(move |_| {
+            browser
+                .owner(&closing_page)
+                .close_tab(closing_page.upcast_ref())
+        });
 
         self.connect_tab_drag(&button, &close_button, page);
 
@@ -159,6 +168,7 @@ impl Browser {
         let browser = self.clone();
         let clicked_page = page.clone();
         button.connect_button_press_event(move |_, event| {
+            let browser = browser.owner(&clicked_page);
             let page: &gtk::Widget = clicked_page.upcast_ref();
             match event.button() {
                 2 => browser.close_tab(page),

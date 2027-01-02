@@ -3,6 +3,9 @@
 pub const TAB_HEIGHT: i32 = 32; // a pinned tab is this wide too, so it is square
 pub const ICON_GAP: i32 = 10; // left edge and icon to title
 pub const TAB_SPACING: i32 = 4;
+// Space above and under a tab. The active one fills the space below it, to join
+// the toolbar. `#titlebar` in base.css is TAB_HEIGHT + 2 * TAB_GAP high
+pub const TAB_GAP: i32 = 6;
 const MAX_TAB_WIDTH: i32 = 190;
 const STRIP_RESERVE: i32 = 40; // room for the New Tab button
 pub const SLEEP_AFTER_SECS: u64 = 10 * 60;
@@ -46,10 +49,11 @@ pub fn tabs_lost(total: usize, pinned: usize, pinned_saved: bool) -> usize {
     if pinned_saved { total - pinned } else { total }
 }
 
-// Place in a group for a tab dragged to `x`, counted from the group's left edge.
-// All tabs of a group are equally wide, so `step` is one tab with its space
-pub fn drop_slot(x: i32, step: i32, count: usize) -> usize {
-    let slot = x.max(0) / step.max(1);
+// Place in a group for a dragged tab whose left edge is at `left`. It takes a
+// neighbour's place once it covers more than half of it. All tabs of a group are
+// equally wide, so `pitch` is one tab with its space
+pub fn drag_slot(left: f64, pitch: f64, count: usize) -> usize {
+    let slot = (left.max(0.0) / pitch.max(1.0)).round();
     (slot as usize).min(count.saturating_sub(1))
 }
 
@@ -148,11 +152,11 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_tab_stays_inside_its_group() {
-        assert_eq!(drop_slot(-50, 36, 3), 0);
-        assert_eq!(drop_slot(35, 36, 3), 0);
-        assert_eq!(drop_slot(36, 36, 3), 1);
-        assert_eq!(drop_slot(900, 36, 3), 2);
+    fn a_dragged_tab_moves_past_the_half_of_its_neighbour() {
+        assert_eq!(drag_slot(17.0, 36.0, 3), 0);
+        assert_eq!(drag_slot(19.0, 36.0, 3), 1);
+        assert_eq!(drag_slot(-50.0, 36.0, 3), 0);
+        assert_eq!(drag_slot(900.0, 36.0, 3), 2);
     }
 
     #[test]

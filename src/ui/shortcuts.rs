@@ -13,6 +13,7 @@ pub fn connect(window: &gtk::ApplicationWindow, browser: &Browser) {
             gtk::gdk::keys::constants::t => browser.new_tab(),
             gtk::gdk::keys::constants::w => browser.close_current_tab(),
             gtk::gdk::keys::constants::l => browser.focus_address_bar(),
+            gtk::gdk::keys::constants::d => browser.toggle_bookmark(),
             gtk::gdk::keys::constants::n => browser.new_window(shift),
             gtk::gdk::keys::constants::h if !is_private() => browser.open_history(),
             gtk::gdk::keys::constants::j if !is_private() => browser.open_downloads(),

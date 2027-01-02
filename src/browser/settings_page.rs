@@ -80,10 +80,6 @@ impl Browser {
         }
     }
 
-    pub fn quit(&self) {
-        self.window.close();
-    }
-
     // True when the message came from the settings page
     pub(super) fn on_settings_message(&self, message: &str) -> bool {
         let parts: Vec<&str> = message.lines().collect();

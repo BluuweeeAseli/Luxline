@@ -65,17 +65,22 @@ impl Browser {
             }
         });
 
-        let browser = self.clone();
         glib::timeout_add_local(Duration::from_millis(300), move || {
             let mut changed = false;
             for (key, url) in answers.try_iter() {
-                let mut tabs = browser.tabs.borrow_mut();
-                if let Some(tab) = tabs.iter_mut().find(|t| t.page.as_ptr() as usize == key) {
-                    changed |= tab.blocked.insert(url);
+                for window in Self::all() {
+                    let mut tabs = window.tabs.borrow_mut();
+                    if let Some(tab) = tabs.iter_mut().find(|t| t.page.as_ptr() as usize == key) {
+                        changed |= tab.blocked.insert(url.clone());
+                    }
                 }
             }
-            if changed && let Some(engine) = browser.current_engine() {
-                browser.show_shield(&Self::url_of(&engine));
+            if changed {
+                for window in Self::all() {
+                    if let Some(engine) = window.current_engine() {
+                        window.show_shield(&Self::url_of(&engine));
+                    }
+                }
             }
             glib::ControlFlow::Continue
         });

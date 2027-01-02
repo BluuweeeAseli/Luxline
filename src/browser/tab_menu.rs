@@ -1,5 +1,5 @@
-use super::{Browser, context_menu::open_window};
-use crate::{data::bookmarks, navigation::is_private};
+use super::Browser;
+use crate::data::bookmarks;
 use gtk::prelude::*;
 use webkit2gtk::WebViewExt;
 
@@ -50,14 +50,11 @@ impl Browser {
             true,
             Box::new(move |b| b.open_beside(&p, None)),
         );
-        let (p, u) = (page.clone(), url.clone());
+        let p = page.clone();
         add(
             "Move tab to new window",
-            total > 1 && !u.is_empty(),
-            Box::new(move |b| {
-                open_window(&u, is_private());
-                b.close_tab(&p);
-            }),
+            total > 1,
+            Box::new(move |b| b.move_to_new_window(&p)),
         );
         line();
         let (p, e) = (page.clone(), engine.clone());

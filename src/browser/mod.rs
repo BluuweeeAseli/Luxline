@@ -13,6 +13,7 @@ mod sleep;
 mod tab_icon;
 mod tab_menu;
 mod tabs;
+mod windows;
 
 use crate::data::bookmarks;
 use crate::data::storage::data_file;
@@ -55,9 +56,13 @@ pub struct Browser {
     shields: Rc<shields::Shields>,
     https: Rc<https::Https>,
     counter: Rc<RefCell<Option<std::sync::mpsc::Sender<counter::Check>>>>,
+    kept_pinned: Rc<RefCell<Vec<String>>>, // pinned tabs of closed windows
+    slide: Rc<tabs::Slide>,                // tabs being dragged
+    menu_icon: gtk::DrawingArea,
 }
 
 impl Browser {
+    // `first` is an already open window, which shares its engine data
     pub fn new(
         window: gtk::ApplicationWindow,
         stack: gtk::Stack,
@@ -65,11 +70,27 @@ impl Browser {
         toolbar: &Toolbar,
         gear: gtk::Button,
         selected: Rc<Cell<usize>>,
+        first: Option<&Browser>,
     ) -> Self {
-        Browser {
-            counter: Rc::default(),
-            shields: Rc::default(),
-            https: Rc::default(),
+        let context = match first {
+            Some(first) => first.context.clone(),
+            None => {
+                let folder = data_file("webdata"); // cookies and site data
+                if let Err(e) = std::fs::create_dir_all(&folder) {
+                    log::error!("Failed to create web data folder: {e}");
+                }
+                Rc::new(RefCell::new(WebContext::new(Some(folder))))
+            }
+        };
+        let browser = Browser {
+            context,
+            counter: first.map(|f| f.counter.clone()).unwrap_or_default(),
+            shields: first.map(|f| f.shields.clone()).unwrap_or_default(),
+            https: first.map(|f| f.https.clone()).unwrap_or_default(),
+            closed: first.map(|f| f.closed.clone()).unwrap_or_default(),
+            kept_pinned: first.map(|f| f.kept_pinned.clone()).unwrap_or_default(),
+            dark: first.map(|f| f.dark.clone()).unwrap_or_default(),
+            slide: Rc::default(),
             downloads_popup: toolbar.downloads.clone(),
             window,
             strip: titlebar.strip.clone(),
@@ -78,25 +99,30 @@ impl Browser {
             pinned_box: titlebar.pinned_box.clone(),
             normal_box: titlebar.normal_box.clone(),
             tabs: Rc::new(RefCell::new(Vec::new())),
-            context: {
-                let folder = data_file("webdata"); // cookies and site data
-                if let Err(e) = std::fs::create_dir_all(&folder) {
-                    log::error!("Failed to create web data folder: {e}");
-                }
-                Rc::new(RefCell::new(WebContext::new(Some(folder))))
-            },
             address_bar: toolbar.address_bar.clone(),
             back_button: toolbar.back_button.clone(),
             forward_button: toolbar.forward_button.clone(),
             bookmark_button: toolbar.bookmark_button.clone(),
             bookmark_icon: toolbar.bookmark_icon.clone(),
             bookmarked: toolbar.bookmarked.clone(),
+            menu_icon: toolbar.menu_icon.clone(),
             gear,
             selected,
-            dark: Rc::new(Cell::new(false)),
             syncing: Rc::new(Cell::new(false)),
-            closed: Rc::default(),
-        }
+        };
+        browser.connect_slide(&browser.pinned_box);
+        browser.connect_slide(&browser.normal_box);
+        browser.connect_tab_carry(&titlebar.root);
+        browser.register();
+        browser
+    }
+
+    pub fn selected_engine(&self) -> Rc<Cell<usize>> {
+        self.selected.clone()
+    }
+
+    pub fn redraw_menu_icon(&self) {
+        self.menu_icon.queue_draw();
     }
 
     fn engine_of(&self, page: &gtk::Widget) -> Option<webkit2gtk::WebView> {

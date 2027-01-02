@@ -63,7 +63,17 @@ fn close_empty_popup(download: &webkit2gtk::Download) {
 
 pub(super) fn watch(context: &webkit2gtk::WebContext, popup: DownloadsPopup) {
     context.connect_download_started(move |_, download| {
-        popup.track(download);
+        // Shown in the window of the page that started it
+        let shown = download
+            .web_view()
+            .and_then(|view| view.toplevel())
+            .and_then(|top| {
+                Browser::all()
+                    .into_iter()
+                    .find(|b| top == *b.window.upcast_ref::<gtk::Widget>())
+            })
+            .map_or_else(|| popup.clone(), |b| b.downloads_popup.clone());
+        shown.track(download);
         download.connect_decide_destination(|download, suggested| {
             if download.allows_overwrite() {
                 return false; // "Save as" picks its own destination

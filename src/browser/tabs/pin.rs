@@ -31,16 +31,16 @@ impl Browser {
         tabs.insert(pinned_count, tab);
     }
 
-    // Remember which pages are pinned for the next start
+    // Remember which pages are pinned for the next start, in every window
     pub(in crate::browser) fn save_pinned(&self) {
-        let Ok(tabs) = self.tabs.try_borrow() else {
-            return;
-        };
-        let urls: Vec<String> = tabs
-            .iter()
-            .filter(|t| t.pinned)
-            .filter_map(|t| t.address())
-            .collect();
+        let mut urls = Vec::new();
+        for browser in Self::all() {
+            let Ok(tabs) = browser.tabs.try_borrow() else {
+                return;
+            };
+            urls.extend(tabs.iter().filter(|t| t.pinned).filter_map(|t| t.address()));
+        }
+        urls.extend(self.kept_pinned.borrow().iter().cloned());
         pinned::save(&urls);
     }
 

@@ -4,8 +4,12 @@ use crate::navigation::is_private;
 use gtk::prelude::*;
 use std::{cell::Cell, rc::Rc};
 
-// Reserved width on each side of the address bar
+// Width on each side of the address bar in a wide window
 const SIDE_WIDTH: i32 = 200;
+// In a narrower window the sides give up space to keep the address bar this wide
+const ADDRESS_WIDTH: i32 = 540;
+// Below this the toolbar is packed tighter and the bookmark button is hidden
+const NARROW_WIDTH: i32 = 760;
 
 pub struct Toolbar {
     pub root: gtk::Box,
@@ -17,6 +21,7 @@ pub struct Toolbar {
     pub bookmarked: Rc<Cell<bool>>,
     pub address_bar: gtk::Entry,
     pub menu_button: gtk::Button,
+    pub menu_icon: gtk::DrawingArea,
     pub downloads: DownloadsPopup,
 }
 
@@ -37,15 +42,14 @@ impl Toolbar {
 
         let address_bar = gtk::Entry::new();
 
-        // Both sides always have the same width, so the address bar stays centered.
         // Add new tools to `left` or `right`.
         let left = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         let right = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        left.set_size_request(SIDE_WIDTH, -1);
-        right.set_size_request(SIDE_WIDTH, -1);
+        // Both sides stay equally wide, so the address bar is always centered
         let sides = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         sides.add_widget(&left);
         sides.add_widget(&right);
+        fit_width(&root, &left, &right, &bookmark_button);
 
         for button in [
             &back_button,
@@ -56,7 +60,12 @@ impl Toolbar {
             left.pack_start(button, false, false, 0);
         }
 
-        let menu_button = icon_button("open-menu-symbolic", "Menu");
+        // Drawn here: some icon themes show three dots for the menu
+        let menu_icon = hamburger();
+        let menu_button = gtk::Button::new();
+        menu_button.add(&menu_icon);
+        menu_button.set_tooltip_text(Some("Menu"));
+        menu_button.set_can_focus(false);
         right.pack_end(&menu_button, false, false, 0);
         if is_private() {
             right.pack_end(&glasses(), false, false, 0);
@@ -78,9 +87,66 @@ impl Toolbar {
             bookmarked,
             address_bar,
             menu_button,
+            menu_icon,
             downloads,
         }
     }
+}
+
+// A side never gets narrower than its buttons, whatever is asked here
+fn fit_width(root: &gtk::Box, left: &gtk::Box, right: &gtk::Box, bookmark: &gtk::Button) {
+    left.set_size_request(SIDE_WIDTH, -1);
+    right.set_size_request(SIDE_WIDTH, -1);
+    let (left, right, bookmark) = (left.clone(), right.clone(), bookmark.clone());
+    root.connect_size_allocate(move |root, space| {
+        let width = ((space.width() - ADDRESS_WIDTH) / 2).clamp(0, SIDE_WIDTH);
+        let narrow = space.width() < NARROW_WIDTH;
+        if left.width_request() == width && bookmark.is_visible() != narrow {
+            return;
+        }
+        let (root, left, right, bookmark) =
+            (root.clone(), left.clone(), right.clone(), bookmark.clone());
+        // Sizes must not change while GTK is placing the widgets
+        gtk::glib::idle_add_local_once(move || {
+            left.set_size_request(width, -1);
+            right.set_size_request(width, -1);
+            bookmark.set_visible(!narrow);
+            root.set_spacing(if narrow { 4 } else { 8 });
+            left.set_spacing(if narrow { 0 } else { 4 });
+            right.set_spacing(if narrow { 0 } else { 4 });
+            if narrow {
+                root.style_context().add_class("narrow");
+            } else {
+                root.style_context().remove_class("narrow");
+            }
+        });
+    });
+}
+
+// Three lines, with a red dot when a new version is out
+fn hamburger() -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::new();
+    area.set_size_request(16, 16);
+    area.set_halign(gtk::Align::Center);
+    area.set_valign(gtk::Align::Center);
+    area.connect_draw(|area, cr| {
+        let color = area.style_context().color(area.state_flags());
+        cr.set_source_rgba(color.red(), color.green(), color.blue(), color.alpha());
+        cr.set_line_width(1.5);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        for y in [4.0, 8.0, 12.0] {
+            cr.move_to(2.5, y);
+            cr.line_to(13.5, y);
+        }
+        let _ = cr.stroke();
+        if crate::update::available().is_some() {
+            cr.set_source_rgb(0.94, 0.27, 0.27);
+            cr.arc(13.0, 3.5, 3.0, 0.0, 2.0 * std::f64::consts::PI);
+            let _ = cr.fill();
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    area
 }
 
 // Ribbon bookmark icon: outline when inactive, filled blue when active

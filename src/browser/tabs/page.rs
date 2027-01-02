@@ -28,7 +28,9 @@ impl Browser {
         let (browser, closing) = (self.clone(), page.clone());
         engine.connect_close(move |_| {
             let (browser, closing) = (browser.clone(), closing.clone());
-            gtk::glib::idle_add_local_once(move || browser.close_tab(closing.upcast_ref()));
+            gtk::glib::idle_add_local_once(move || {
+                browser.owner(&closing).close_tab(closing.upcast_ref())
+            });
         });
         // Lets a popup that only served a download close itself afterwards
         if opened_by_page {
@@ -65,6 +67,7 @@ impl Browser {
         // Only the visible tab may change the toolbar
         let browser = self.clone();
         engine.connect_uri_notify(move |engine| {
+            let browser = browser.owner(engine);
             let url = engine.uri();
             let color = page_color(url.as_deref().unwrap_or(""), browser.dark.get());
             engine.set_background_color(&color);
@@ -85,13 +88,14 @@ impl Browser {
                 .and_then(|response| response.request())
                 .and_then(|request| request.uri());
             if let Some(url) = url {
-                browser.apply_page_rules(engine, &url);
+                browser.owner(engine).apply_page_rules(engine, &url);
             }
             false
         });
 
         let browser = self.clone();
         engine.connect_load_changed(move |engine, event| {
+            let browser = browser.owner(engine);
             if event == LoadEvent::Started {
                 browser.reset_blocked(engine);
             }
@@ -149,14 +153,16 @@ impl Browser {
     }
 
     pub fn refresh_backgrounds(&self) {
-        let engines: Vec<_> = self
-            .tabs
-            .borrow()
-            .iter()
-            .map(|t| t.webview.webview())
-            .collect();
-        for engine in engines {
-            self.paint_blank(&engine);
+        for browser in Self::all() {
+            let engines: Vec<_> = browser
+                .tabs
+                .borrow()
+                .iter()
+                .map(|t| t.webview.webview())
+                .collect();
+            for engine in engines {
+                browser.paint_blank(&engine);
+            }
         }
     }
 }

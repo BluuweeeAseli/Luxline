@@ -4,11 +4,17 @@ use std::cell::{Cell, RefCell};
 
 const DOWNLOADS: &str = "downloads-open";
 
+// What each window needs: where to draw, and its click watcher
+struct Host {
+    window: gtk::Window,
+    overlay: gtk::Overlay,
+    _clicks: gtk::GestureMultiPress, // stops working when dropped
+}
+
 thread_local! {
-    static OVERLAY: RefCell<Option<gtk::Overlay>> = const { RefCell::new(None) };
+    static HOSTS: RefCell<Vec<Host>> = const { RefCell::new(Vec::new()) };
     static OPEN: RefCell<Option<Panel>> = const { RefCell::new(None) };
     static MENU: RefCell<Option<gtk::Menu>> = const { RefCell::new(None) };
-    static CLICKS: RefCell<Option<gtk::GestureMultiPress>> = const { RefCell::new(None) };
     // Panel closed by a click, and the time of that click
     static DISMISSED: Cell<(&'static str, u32)> = const { Cell::new(("", 0)) };
 }
@@ -18,11 +24,10 @@ struct Panel {
     anchor: gtk::Widget,
     backdrop: gtk::EventBox,
     card: gtk::Box,
+    side: gtk::Box, // holds the card of a submenu
 }
 
 pub fn init(window: &gtk::ApplicationWindow, overlay: &gtk::Overlay) {
-    OVERLAY.with(|o| *o.borrow_mut() = Some(overlay.clone()));
-
     // Capture phase: sees every click in the window before the widgets do,
     // including clicks on the title bar and the toolbar
     let clicks = gtk::GestureMultiPress::new(window);
@@ -39,7 +44,23 @@ pub fn init(window: &gtk::ApplicationWindow, overlay: &gtk::Overlay) {
             clicked(&target);
         }
     });
-    CLICKS.with(|c| *c.borrow_mut() = Some(clicks));
+    HOSTS.with(|h| {
+        h.borrow_mut().push(Host {
+            window: window.clone().upcast(),
+            overlay: overlay.clone(),
+            _clicks: clicks,
+        })
+    });
+    window.connect_destroy(|closed| {
+        close();
+        let closed: &gtk::Window = closed.upcast_ref();
+        // Dropped after the list is free again
+        let _gone = HOSTS.with(|h| {
+            let mut hosts = h.borrow_mut();
+            let index = hosts.iter().position(|host| &host.window == closed);
+            index.map(|i| hosts.remove(i))
+        });
+    });
 
     // Another window took the focus
     // An open menu (or drop-down) also takes the focus and holds a grab:
@@ -136,35 +157,44 @@ pub fn open(anchor: &impl IsA<gtk::Widget>, content: &gtk::Box, right: bool, cla
     if same {
         return;
     }
-    let Some(overlay) = OVERLAY.with(|o| o.borrow().clone()) else {
+    let anchor = anchor.clone().upcast::<gtk::Widget>();
+    let top = anchor.toplevel();
+    let overlay = HOSTS.with(|h| {
+        h.borrow()
+            .iter()
+            .find(|host| top.as_ref() == Some(host.window.upcast_ref()))
+            .map(|host| host.overlay.clone())
+    });
+    let Some(overlay) = overlay else {
         return;
     };
-    let anchor = anchor.clone().upcast::<gtk::Widget>();
 
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    card.set_widget_name("site-info");
-    card.add(content);
-    let panel = gtk::EventBox::new();
-    panel.add(&card);
-    panel.set_valign(gtk::Align::Start);
-    panel.connect_button_press_event(|_, _| glib::Propagation::Stop);
+    let (panel, card) = card_of(content);
+    let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    side.set_valign(gtk::Align::Start);
+    // The panel and, to its left, room for a submenu. The row itself takes no
+    // clicks, so the empty parts still close the panel
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    row.set_valign(gtk::Align::Start);
+    row.pack_start(&side, false, false, 0);
+    row.pack_start(&panel, false, false, 0);
 
     let (x, _) = anchor
         .translate_coordinates(&overlay, 0, 0)
         .unwrap_or((0, 0));
     if right {
-        panel.set_halign(gtk::Align::End);
+        row.set_halign(gtk::Align::End);
         let end = overlay.allocated_width() - x - anchor.allocated_width();
-        panel.set_margin_end(end.max(0));
+        row.set_margin_end(end.max(0));
     } else {
-        panel.set_halign(gtk::Align::Start);
-        panel.set_margin_start(x);
+        row.set_halign(gtk::Align::Start);
+        row.set_margin_start(x);
     }
 
     // Invisible layer: a click outside the panel closes it
     let backdrop = gtk::EventBox::new();
     backdrop.set_visible_window(false);
-    backdrop.add(&panel);
+    backdrop.add(&row);
     backdrop.connect_button_press_event(|_, _| {
         glib::idle_add_local_once(close);
         glib::Propagation::Stop
@@ -192,10 +222,6 @@ pub fn open(anchor: &impl IsA<gtk::Widget>, content: &gtk::Box, right: bool, cla
         }
     });
 
-    // Pages of a panel differ in size: redraw, or the old outline stays behind
-    let page_area = overlay.clone();
-    card.connect_size_allocate(move |_, _| page_area.queue_draw());
-
     overlay.add_overlay(&backdrop);
     backdrop.show_all();
     OPEN.with(|o| {
@@ -204,6 +230,48 @@ pub fn open(anchor: &impl IsA<gtk::Widget>, content: &gtk::Box, right: bool, cla
             anchor,
             backdrop,
             card,
+            side,
         })
     });
+}
+
+// A panel-styled card around `content`, which takes the clicks made on it
+fn card_of(content: &gtk::Box) -> (gtk::EventBox, gtk::Box) {
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.set_widget_name("site-info");
+    card.add(content);
+    let holder = gtk::EventBox::new();
+    holder.set_valign(gtk::Align::Start);
+    holder.add(&card);
+    holder.connect_button_press_event(|_, _| glib::Propagation::Stop);
+    // Pages of a panel differ in size: redraw, or the old outline stays behind
+    card.connect_size_allocate(|card, _| {
+        if let Some(window) = card.toplevel() {
+            window.queue_draw();
+        }
+    });
+    (holder, card)
+}
+
+// Show `content` beside the open panel, `top` pixels down; None removes it
+pub fn show_side(content: Option<&gtk::Box>, top: i32) {
+    let Some(side) = OPEN.with(|o| o.borrow().as_ref().map(|p| p.side.clone())) else {
+        return;
+    };
+    for child in side.children() {
+        // SAFETY: nothing else holds on to the old submenu
+        unsafe { child.destroy() }
+    }
+    if let Some(content) = content {
+        let (holder, _) = card_of(content);
+        side.add(&holder);
+        holder.show_all();
+        // A long submenu moves up to stay inside the window
+        let room = side
+            .ancestor(gtk::EventBox::static_type())
+            .map_or(0, |backdrop| backdrop.allocated_height());
+        let (_, height) = holder.preferred_height();
+        side.set_margin_top(top.min(room - height).max(0));
+        side.show();
+    }
 }

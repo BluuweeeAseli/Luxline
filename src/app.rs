@@ -2,18 +2,18 @@ use crate::browser::Browser;
 use crate::navigation::{is_private, normalize_url};
 use crate::search::ENGINES;
 use crate::ui::{
-    background_menu, main_menu, search_menu, shortcuts, suggestions,
+    background_menu, flares, main_menu, search_menu, shortcuts, suggestions,
     theme::Theme,
     titlebar::TitleBar,
     toolbar::Toolbar,
     widgets::{draggable, icon_button},
 };
+use crate::update;
 use gtk::prelude::*;
 use std::{cell::Cell, rc::Rc};
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    gtk::init()?;
-    gtk::glib::set_prgname(Some("luxline"));
+// A new window without tabs. `first` is an already open window to share with
+pub fn open_window(first: Option<&Browser>) -> Browser {
     let window = gtk::ApplicationWindow::builder()
         .title(if is_private() {
             "Luxline (Private)"
@@ -25,8 +25,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .icon_name("luxline")
         .build();
 
-    let theme = Theme::new();
     let titlebar = TitleBar::new();
+    flares::attach(&titlebar);
     let toolbar = Toolbar::new();
     let stack = gtk::Stack::new();
 
@@ -56,7 +56,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     vbox.show();
     body.show_all();
 
-    let selected = search_menu::attach(&toolbar.address_bar);
+    let selected = match first {
+        Some(first) => {
+            let selected = first.selected_engine();
+            search_menu::show_engine(&toolbar.address_bar, &ENGINES[selected.get()]);
+            selected
+        }
+        None => search_menu::attach(&toolbar.address_bar),
+    };
     let browser = Browser::new(
         window.clone(),
         stack.clone(),
@@ -64,6 +71,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         &toolbar,
         gear.clone(),
         selected.clone(),
+        first,
     );
     suggestions::attach(&body, &toolbar.address_bar, &browser);
 
@@ -161,24 +169,38 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     shortcuts::connect(&window, &browser);
     let b = browser.clone();
-    theme.watch(move |dark| b.apply_theme(dark));
-
-    let search = ENGINES[selected.get()].url;
-    let start = std::env::args().skip(1).find(|arg| !arg.starts_with("--"));
-    // The first page waits until the HTTPS-only rules are ready
-    let first = start.map(|arg| normalize_url(&arg, search));
-    browser.open_first_tab(first)?;
-
-    let b = browser.clone();
     window.connect_delete_event(move |_, _| {
-        if b.confirm_close() {
-            gtk::main_quit();
+        if b.close_window() {
             gtk::glib::Propagation::Proceed
         } else {
             gtk::glib::Propagation::Stop
         }
     });
-    window.show();
+    browser
+}
+
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    gtk::init()?;
+    gtk::glib::set_prgname(Some("luxline"));
+    let theme = Theme::new();
+    let browser = open_window(None);
+    theme.watch(|dark| {
+        for browser in Browser::all() {
+            browser.apply_theme(dark);
+        }
+    });
+
+    let search = ENGINES[browser.selected_engine().get()].url;
+    let start = std::env::args().skip(1).find(|arg| !arg.starts_with("--"));
+    // The first page waits until the HTTPS-only rules are ready
+    let first = start.map(|arg| normalize_url(&arg, search));
+    browser.open_first_tab(first)?;
+    browser.show_window();
+    update::watch(|| {
+        for browser in Browser::all() {
+            browser.redraw_menu_icon();
+        }
+    });
     gtk::main();
     Ok(())
 }

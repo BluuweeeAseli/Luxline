@@ -92,22 +92,26 @@ impl Browser {
     }
 
     fn sleep_inactive_tabs(&self) {
-        let current = self.stack.visible_child();
-        let engines: Vec<_> = {
-            let mut tabs = self.tabs.borrow_mut();
-            let states: Vec<_> = tabs
-                .iter()
-                .map(|tab| tab.sleep_state(current.as_ref()))
-                .collect();
-            tabs_to_sleep(&states)
-                .into_iter()
-                .map(|index| {
-                    let tab = &mut tabs[index];
-                    tab.fall_asleep();
-                    tab.webview.webview()
-                })
-                .collect()
-        };
+        // Tabs that share a process can be in different windows
+        let windows = Self::all();
+        let mut states = Vec::new();
+        let mut places = Vec::new();
+        for (window, browser) in windows.iter().enumerate() {
+            let current = browser.stack.visible_child();
+            for (index, tab) in browser.tabs.borrow().iter().enumerate() {
+                states.push(tab.sleep_state(current.as_ref()));
+                places.push((window, index));
+            }
+        }
+        let engines: Vec<_> = tabs_to_sleep(&states)
+            .into_iter()
+            .map(|found| {
+                let (window, index) = places[found];
+                let tab = &mut windows[window].tabs.borrow_mut()[index];
+                tab.fall_asleep();
+                tab.webview.webview()
+            })
+            .collect();
         // The list must not be borrowed while WebKit runs its handlers
         for engine in engines {
             engine.terminate_web_process();

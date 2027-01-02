@@ -1,8 +1,14 @@
-#titlebar { background: @titlebar_bg; border: none; box-shadow: none; min-height: 40px; padding: 0 8px; }
+#titlebar { background: @titlebar_bg; border: none; box-shadow: none; min-height: 44px; padding: 0 8px; margin: 0; }
+/* Nothing from the system theme may push the tabs away from the toolbar */
+#titlebar box, #titlebar scrolledwindow, #titlebar viewport, #titlebar revealer {
+    margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-top: none; border-bottom: none; }
 .tab { border: 1px solid transparent; border-radius: 8px; color: @muted_color; }
+/* The active tab and the toolbar are one surface */
+.tab.active { border-radius: 10px 10px 0 0; border-bottom-color: @toolbar_bg; }
 .tab.pinned { border-color: @border_color; }
+.tab.pinned.active { border-color: transparent; border-bottom-color: @toolbar_bg; }
 .tab.hover { background: @tab_hover; }
-.tab.active, .tab.active.hover { background: @active_bg; color: @text_color; }
+.tab.active, .tab.active.hover { background: @toolbar_bg; color: @text_color; }
 .tab button:hover, #new-tab:hover { background: @button_hover; }
 .tab button, #new-tab { background: none; border: none; box-shadow: none; color: @text_color;
                         min-width: 22px; min-height: 22px; padding: 0; border-radius: 9999px; }
@@ -14,7 +20,7 @@
 #toolbar { background: @toolbar_bg; padding: 4px 8px; border-bottom: 1px solid @border_color; }
 #toolbar button { background: none; border: none; box-shadow: none; color: @text_color;
                   min-width: 28px; min-height: 28px; padding: 2px; border-radius: 8px; }
-#toolbar button:hover { background: @button_hover; }
+#toolbar button:hover, #toolbar button.menu-open { background: @button_hover; }
 #toolbar button:disabled { color: @disabled_color; }
 #gear { background: transparent; border: none; box-shadow: none; color: #ffffff;
         -gtk-icon-shadow: 0 0 3px rgba(0,0,0,0.8);
@@ -91,4 +97,6 @@ messagedialog.csd, messagedialog decoration { border-radius: 14px; }
 /* A sleeping tab also dims its title */
 .tab.sleeping label { opacity: 0.6; }
 
-.tab.dragging { opacity: 0.75; }
+
+/* A narrow window */
+#toolbar.narrow { padding-left: 4px; padding-right: 4px; }

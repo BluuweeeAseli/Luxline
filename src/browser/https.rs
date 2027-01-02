@@ -252,7 +252,7 @@ impl Browser {
                 return false;
             }
             let plain = url.replacen("https://", "http://", 1);
-            browser.ask_insecure(engine.clone(), plain);
+            browser.owner(engine).ask_insecure(engine.clone(), plain);
             true
         });
     }

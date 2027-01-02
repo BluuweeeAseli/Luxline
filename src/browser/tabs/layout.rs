@@ -1,7 +1,7 @@
 // Sharing the title bar between the tabs
 use super::{
     Tab,
-    rules::{self, TAB_HEIGHT, TAB_SPACING},
+    rules::{self, TAB_GAP, TAB_HEIGHT, TAB_SPACING},
 };
 use crate::browser::Browser;
 use gtk::prelude::*;
@@ -45,8 +45,13 @@ impl Browser {
 impl Tab {
     fn apply_layout(&self, size: i32, active: bool) {
         let layout = rules::tab_layout(size, self.pinned, active);
-        if self.button.width_request() != size {
-            self.button.set_size_request(size, TAB_HEIGHT);
+        // The active tab reaches down to the toolbar, its top stays level
+        let gap = if active { 0 } else { TAB_GAP };
+        let height = TAB_HEIGHT + TAB_GAP - gap;
+        if self.button.size_request() != (size, height) {
+            self.button.set_size_request(size, height);
+            self.button.set_margin_bottom(gap);
+            self.content.set_margin_bottom(TAB_GAP - gap); // icon and title stay put
         }
         self.title.set_visible(layout.title);
         self.close_button.set_visible(layout.close_button);

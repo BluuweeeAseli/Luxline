@@ -1,6 +1,7 @@
 pub mod background_menu;
 pub mod corners;
 pub mod downloads_popup;
+pub mod flares;
 pub mod main_menu;
 pub mod panel;
 pub mod search_menu;
