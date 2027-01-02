@@ -10,7 +10,7 @@
 
 ## Features
 
-- **Tabs**: drag to reorder, pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs, move to a new window
+- **Tabs**: drag to reorder, pull a tab out into its own window without reloading it and drag it back, pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs
 - **Performance** (both off by default): sleep tabs not used for 10 minutes to free memory, and load pinned tabs only when opened
 - **Address bar**: suggestions from bookmarks and history, 7 search engines, with a separate choice for private windows
 - **Shields**: ad and tracker blocking with per-site controls, filter lists, and canvas fingerprinting protection
@@ -20,6 +20,8 @@
 - **History, bookmarks, and downloads** with download progress, and an option to show downloads when they are done
 - **Private window** that keeps no history
 - **Site information**: connection and certificate details, delete cookies and site data, and site settings
+- **Main menu** with side submenus, and a narrow layout for small windows
+- **Update reminder**: a red dot on the menu when a newer release is on GitHub. Nothing is downloaded or installed
 - **Personalization**: light and dark theme, rounded corners that follow your GTK theme, custom New Tab background
 - **Settings page** for Shields, privacy and security, search engines, performance, and downloads
 
@@ -32,6 +34,7 @@ Shields is basic: some ads, including video ads, may still appear.
 | <kbd>Ctrl</kbd> + <kbd>T</kbd> | New tab |
 | <kbd>Ctrl</kbd> + <kbd>W</kbd> | Close tab |
 | <kbd>Ctrl</kbd> + <kbd>L</kbd> | Focus address bar |
+| <kbd>Ctrl</kbd> + <kbd>D</kbd> | Bookmark this page |
 | <kbd>Ctrl</kbd> + <kbd>N</kbd> | New window |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> | New private window |
 | <kbd>Ctrl</kbd> + <kbd>H</kbd> | History |
@@ -67,6 +70,10 @@ git clone https://github.com/BluuweeeAseli/Luxline.git
 cd Luxline
 cargo run --release
 ```
+
+## Privacy
+
+To show the update reminder, Luxline asks the GitHub API for the latest release, at most once a day. GitHub sees your IP address, as with any website. Private windows do not check.
 
 ## Troubleshooting
 

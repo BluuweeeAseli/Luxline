@@ -10,7 +10,7 @@
 
 ## Fitur
 
-- **Tab**: geser untuk mengatur urutan, pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup, pindah ke window baru
+- **Tab**: geser untuk mengatur urutan, tarik keluar menjadi window sendiri tanpa memuat ulang lalu seret kembali, pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup
 - **Performa** (keduanya nonaktif secara bawaan): menidurkan tab yang tidak dipakai selama 10 menit untuk melepas memori, dan memuat pinned tab hanya saat dibuka
 - **Input URL**: saran dari bookmark dan history, 7 search engine, dengan pilihan terpisah untuk private window
 - **Shields**: blokir iklan dan pelacak, dengan pengaturan per situs, daftar filter, dan perlindungan canvas fingerprinting
@@ -20,6 +20,8 @@
 - **History, bookmark, dan download** lengkap dengan progress, serta opsi menampilkan download saat selesai
 - **Private window** tanpa menyimpan history
 - **Informasi situs**: detail koneksi dan sertifikat, hapus cookie dan data situs, serta pengaturan situs
+- **Menu utama** dengan submenu di samping, dan tata letak ringkas untuk window sempit
+- **Pengingat update**: titik merah di menu jika ada rilis lebih baru di GitHub. Tidak ada yang diunduh atau dipasang
 - **Personalisasi**: tema terang dan gelap, sudut membulat mengikuti tema GTK, background New Tab
 - **Halaman Settings** untuk Shields, privasi dan keamanan, search engine, performa, dan download
 
@@ -32,6 +34,7 @@ Shields masih dasar: sebagian iklan, termasuk iklan video, mungkin masih muncul.
 | <kbd>Ctrl</kbd> + <kbd>T</kbd> | Tab baru |
 | <kbd>Ctrl</kbd> + <kbd>W</kbd> | Tutup tab |
 | <kbd>Ctrl</kbd> + <kbd>L</kbd> | Fokus ke input URL |
+| <kbd>Ctrl</kbd> + <kbd>D</kbd> | Bookmark halaman ini |
 | <kbd>Ctrl</kbd> + <kbd>N</kbd> | Window baru |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> | Private window baru |
 | <kbd>Ctrl</kbd> + <kbd>H</kbd> | History |
@@ -67,6 +70,10 @@ git clone https://github.com/BluuweeeAseli/Luxline.git
 cd Luxline
 cargo run --release
 ```
+
+## Privasi
+
+Untuk menampilkan pengingat update, Luxline menanyakan rilis terbaru ke API GitHub, paling sering sekali sehari. GitHub melihat alamat IP-mu, sama seperti website pada umumnya. Private window tidak mengecek.
 
 ## Mengatasi masalah
 
