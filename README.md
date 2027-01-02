@@ -8,6 +8,10 @@
 
 <p align="center"><b>English</b> | <a href="README.id.md">Bahasa Indonesia</a></p>
 
+| Light | Dark |
+| :---: | :---: |
+| <img src="screenshots/luxline-light.png" alt="Luxline in the light theme"> | <img src="screenshots/luxline-dark.png" alt="Luxline in the dark theme"> |
+
 ## Features
 
 - **Tabs**: drag to reorder, pull a tab out into its own window without reloading it and drag it back, pin (pinned tabs come back after a restart), duplicate, mute, reopen closed tabs

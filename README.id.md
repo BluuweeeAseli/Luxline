@@ -8,6 +8,10 @@
 
 <p align="center"><a href="README.md">English</a> | <b>Bahasa Indonesia</b></p>
 
+| Terang | Gelap |
+| :---: | :---: |
+| <img src="screenshots/luxline-light.png" alt="Luxline dengan tema terang"> | <img src="screenshots/luxline-dark.png" alt="Luxline dengan tema gelap"> |
+
 ## Fitur
 
 - **Tab**: geser untuk mengatur urutan, tarik keluar menjadi window sendiri tanpa memuat ulang lalu seret kembali, pin (tab yang di-pin kembali setelah browser dibuka ulang), duplikat, bisukan, buka lagi tab yang ditutup
